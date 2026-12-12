@@ -1,0 +1,231 @@
+/**
+ * PALIMPSEST — Separate Ground-Truth Observational Subsystem
+ *
+ * Strictly write-only from the simulation engine's perspective: agents never
+ * receive references to or queries from the Observer. Stores raw observations,
+ * per-generation scientific metrics, genealogy lineage, and intervention history,
+ * and formats reproducible JSON and CSV exports.
+ */
+
+import {
+  EXPORT_SCHEMA_VERSION,
+  SOFTWARE_VERSION,
+  type AgentSnapshot,
+  type ExperimentSuiteResult,
+  type GenealogyNode,
+  type GenerationMetrics,
+  type InteractionObservation,
+  type InterventionRecord,
+  type ReproducibleExportBundle,
+  type SimulationConfig,
+  type SimulationPhase,
+} from './types.ts';
+
+/** Maximum raw observations buffered in memory to avoid browser OOM on massive runs. */
+const MAX_RAW_OBSERVATIONS = 50_000;
+
+export class ObservationalSubsystem {
+  private readonly rawObservations: InteractionObservation[] = [];
+  private readonly completedGenerations: GenerationMetrics[] = [];
+  private readonly genealogy: GenealogyNode[] = [];
+  private readonly interventions: InterventionRecord[] = [];
+  private rawRecordEnabled: boolean;
+
+  constructor(recordRawObservations: boolean) {
+    this.rawRecordEnabled = recordRawObservations;
+  }
+
+  public setRawRecording(enabled: boolean): void {
+    this.rawRecordEnabled = enabled;
+  }
+
+  public recordObservation(obs: InteractionObservation): void {
+    if (!this.rawRecordEnabled) return;
+    if (this.rawObservations.length < MAX_RAW_OBSERVATIONS) {
+      this.rawObservations.push(obs);
+    }
+  }
+
+  public recordGenerationMetrics(metrics: GenerationMetrics): void {
+    this.completedGenerations.push(metrics);
+    const node = this.genealogy.find((g) => g.generation === metrics.generation);
+    if (node) {
+      const idx = this.genealogy.indexOf(node);
+      this.genealogy[idx] = {
+        ...node,
+        evalAccuracy: metrics.evalAccuracy,
+        normalizedMutualInformation: metrics.normalizedMutualInformation,
+        compatibilityWithPrev: metrics.compatibilityWithPrev,
+        semanticDriftStep: metrics.semanticDriftStep,
+        senderModalSymbols: metrics.senderModalSymbols.slice(),
+      };
+    }
+  }
+
+  public registerGenealogyNode(node: GenealogyNode): void {
+    const existingIdx = this.genealogy.findIndex((g) => g.generation === node.generation);
+    if (existingIdx >= 0) {
+      this.genealogy[existingIdx] = node;
+    } else {
+      this.genealogy.push(node);
+    }
+  }
+
+  public recordIntervention(params: {
+    globalStep: number;
+    generation: number;
+    phase: SimulationPhase;
+    action: string;
+    details: Record<string, string | number | boolean>;
+  }): InterventionRecord {
+    const record: InterventionRecord = {
+      index: this.interventions.length,
+      globalStep: params.globalStep,
+      generation: params.generation,
+      phase: params.phase,
+      action: params.action,
+      details: { ...params.details },
+    };
+    this.interventions.push(record);
+    return record;
+  }
+
+  public getRawObservations(): readonly InteractionObservation[] {
+    return this.rawObservations;
+  }
+
+  public getCompletedGenerations(): GenerationMetrics[] {
+    return this.completedGenerations.slice();
+  }
+
+  public getGenealogy(): GenealogyNode[] {
+    return this.genealogy.slice();
+  }
+
+  public getInterventions(): InterventionRecord[] {
+    return this.interventions.slice();
+  }
+
+  public buildExportBundle(params: {
+    config: SimulationConfig;
+    finalAgents: AgentSnapshot[];
+    suiteResult?: ExperimentSuiteResult | null;
+    executionEnvironment?: string;
+  }): ReproducibleExportBundle {
+    return {
+      schemaVersion: EXPORT_SCHEMA_VERSION,
+      softwareVersion: SOFTWARE_VERSION,
+      exportedAtIso: new Date().toISOString(),
+      executionEnvironment:
+        params.executionEnvironment ??
+        (typeof navigator !== 'undefined' ? navigator.userAgent : 'headless-node'),
+      mode: params.config.mode,
+      seed: params.config.seed,
+      agentArchitecture: params.config.agentArchitecture,
+      config: { ...params.config },
+      interventionHistory: this.getInterventions(),
+      generations: this.getCompletedGenerations(),
+      genealogy: this.getGenealogy(),
+      finalAgents: params.finalAgents,
+      rawObservations: this.rawObservations.slice(),
+      suiteResult: params.suiteResult ?? null,
+    };
+  }
+}
+
+/**
+ * Serialize per-generation metrics (or multi-trial suite results) into clean RFC-4180 CSV.
+ */
+export function exportMetricsToCSV(bundle: ReproducibleExportBundle): string {
+  const headers = [
+    'software_version',
+    'mode',
+    'trial_index',
+    'seed',
+    'condition',
+    'agent_architecture',
+    'generation',
+    'num_states',
+    'num_symbols',
+    'chance_baseline',
+    'eval_accuracy',
+    'ablated_accuracy',
+    'ablation_delta',
+    'training_mean_accuracy',
+    'early_training_accuracy',
+    'learning_efficiency_auc',
+    'steps_to_criterion',
+    'mutual_information_bits',
+    'normalized_mutual_information',
+    'symbol_entropy_bits',
+    'state_entropy_bits',
+    'compatibility_with_prev',
+    'compatibility_with_founder',
+    'ancestral_similarity_prev',
+    'ancestral_similarity_founder',
+    'argmax_agreement_prev',
+    'argmax_agreement_founder',
+    'semantic_drift_step',
+    'semantic_drift_cumulative',
+    'archive_record_count',
+    'archive_exposure_applied',
+  ];
+
+  const rows: string[] = [headers.join(',')];
+
+  const pushGenRow = (
+    trialIndex: number,
+    seed: number,
+    g: GenerationMetrics,
+    cfg: SimulationConfig,
+  ) => {
+    const vals: (string | number | null)[] = [
+      bundle.softwareVersion,
+      bundle.mode,
+      trialIndex,
+      seed,
+      g.condition,
+      cfg.agentArchitecture,
+      g.generation,
+      cfg.numStates,
+      cfg.numSymbols,
+      g.chanceBaseline,
+      g.evalAccuracy,
+      g.ablatedAccuracy,
+      g.ablationDelta,
+      g.trainingMeanAccuracy,
+      g.earlyTrainingAccuracy,
+      g.learningEfficiencyAUC,
+      g.stepsToCriterion,
+      g.mutualInformationBits,
+      g.normalizedMutualInformation,
+      g.symbolEntropyBits,
+      g.stateEntropyBits,
+      g.compatibilityWithPrev,
+      g.compatibilityWithFounder,
+      g.ancestralSimilarityPrev,
+      g.ancestralSimilarityFounder,
+      g.argmaxAgreementPrev,
+      g.argmaxAgreementFounder,
+      g.semanticDriftStep,
+      g.semanticDriftCumulative,
+      g.archiveRecordCount,
+      g.archiveExposureApplied,
+    ];
+    rows.push(vals.map((v) => (v === null ? '' : String(v))).join(','));
+  };
+
+  if (bundle.suiteResult && bundle.suiteResult.trials.length > 0) {
+    for (const trial of bundle.suiteResult.trials) {
+      for (const g of trial.generations) {
+        pushGenRow(trial.trialIndex, trial.seed, g, bundle.suiteResult.suiteConfig.baseConfig);
+      }
+    }
+  } else {
+    for (const g of bundle.generations) {
+      pushGenRow(0, bundle.seed, g, bundle.config);
+    }
+  }
+
+  return rows.join('\n') + '\n';
+}

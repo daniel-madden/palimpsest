@@ -1,0 +1,171 @@
+# PALIMPSEST
+
+**PALIMPSEST** is a lightweight, open-source, browser-based artificial-life signaling laboratory built with TypeScript, Vite, Three.js, and Web Workers.
+
+It is designed as a **minimum viable scientific laboratory** for investigating emergent symbolic communication, informational inheritance across generational turnover, semantic drift, and reproducible computational experimentation.
+
+---
+
+## 1. Scientific Objective
+
+PALIMPSEST investigates the following empirical question:
+
+> *Do newly initialized, learned-state-reset artificial agents develop measurably different symbolic communication conventions (or different learning dynamics, cross-generational compatibility, and semantic drift) after exposure to interaction records produced by earlier agent populations?*
+
+The simulator makes **no assumption** that informational inheritance improves coordination, preserves ancestral conventions, or outperforms de novo learning across all hyperparameter regimes. Depending on population size, archive capacity, exploration rate, learning rate, and state-space cardinality, experiments can yield **positive, negative, or inconclusive** results.
+
+---
+
+## 2. Simulation Architecture
+
+### 2.1 Headless Engine Independence
+
+All simulation dynamics live in `src/engine/` with zero dependency on `window`, the DOM, Three.js, or graphical frame rate. In the browser, the engine runs inside a dedicated Web Worker (`src/worker/simWorker.ts`). The Three.js isometric viewport (`src/viz/WorldViewport.ts`) and 2D charts (`src/ui/charts.ts`) consume only immutable snapshots and read-only visual event batches; visualization never mutates simulation state or PRNG streams.
+
+### 2.2 Referential Signaling Game & Tabular Learning
+
+Each generation consists of $N_S$ discrete **Sender** agents and $N_R$ discrete **Receiver** agents interacting over $|S|$ world states and $|M|$ arbitrary discrete symbols:
+
+1. **State Observation**: The environment samples a target state $s \sim \text{Uniform}(\{0, \dots, |S|-1\})$, a sender $i$, and a receiver $j$.
+2. **Signal Production**: Sender $i$ observes *only* $s$ and selects symbol $m \in \{0, \dots, |M|-1\}$ via $\varepsilon$-greedy selection over its tabular value table $Q_S^{(i)}(s, m)$ (with deterministic PRNG tie-breaking).
+3. **Signal Decoding**: Receiver $j$ observes *only* $m$ and selects state guess $\hat{s} \in \{0, \dots, |S|-1\}$ via $\varepsilon$-greedy selection over $Q_R^{(j)}(m, \hat{s})$.
+4. **Reinforcement**: Both agents receive binary coordination reward $r = \mathbb{I}(\hat{s} = s) \in \{0, 1\}$ and apply incremental tabular updates:
+   $$Q_S^{(i)}(s, m) \leftarrow Q_S^{(i)}(s, m) + \alpha \big(r - Q_S^{(i)}(s, m)\big)$$
+   $$Q_R^{(j)}(m, \hat{s}) \leftarrow Q_R^{(j)}(m, \hat{s}) + \alpha \big(r - Q_R^{(j)}(m, \hat{s})\big)$$
+
+All Q-tables initialize uniformly to $Q_0 = 0.5$ (configurable). No neural networks or external LLM APIs are used.
+
+### 2.3 Information Isolation Invariant
+
+To prevent unintended information leakage between senders and receivers:
+
+- `ReceiverAgent.selectState(deliveredSymbol, rng, explorationRate, frozen)` does **not** accept `targetState` and holds no reference to any sender, the environment, or the observational subsystem.
+- During archive exposure, receivers update $Q_R(m, a_{\text{arch}})$ using only the archived symbol $m$, archived receiver action $a_{\text{arch}}$, and scalar outcome $r$, never inspecting hidden ground-truth target states on failed ancestral episodes.
+- Every generation undergoes a **communication ablation evaluation** where delivered channel symbols are replaced with uniform random symbols; accuracy must collapse to chance $1/|S|$.
+
+### 2.4 Population Replacement & Complete Learned-State Reset
+
+At each generation boundary $g \to g+1$:
+
+- The concluding generation undergoes frozen evaluation ($\varepsilon = 0$, no Q-table updates) and records its tail interaction buffer (up to `archiveCapacity` episodes) as `(state, symbol, receiverAction, reward)`.
+- Under all conditions except `direct_state_transfer`, brand-new `SenderAgent` and `ReceiverAgent` instances are allocated with fresh IDs and all Q-table entries reset strictly to `initialQValue`.
+- If an archive bundle is provided, the new generation completes `archiveExposureSteps` archive updates before live signaling begins.
+
+### 2.5 Separate Observational Subsystem
+
+`ObservationalSubsystem` (`src/engine/observer.ts`) records ground-truth observations, per-generation metrics, genealogy lineage, and sandbox interventions strictly as a one-way tap; agents have no read access to it.
+
+---
+
+## 3. Experimental Conditions
+
+| # | Condition ID | Scientific Role | Mechanism |
+|---|---|---|---|
+| 1 | `no_archive` | De novo negative baseline | Complete learned-state reset; zero archive exposure. |
+| 2 | `authentic_archive` | Primary experimental condition | Complete reset followed by exposure to verbatim interaction records from Generation $g-1$. |
+| 3 | `randomized_archive` | Matched-exposure negative control | Complete reset followed by exposure to ancestral records whose symbol column is randomly permuted, preserving exact record count, state marginal, symbol marginal, and reward distribution while destroying $I(S; M)$. |
+| 4 | `unrelated_archive` | Specificity / convention control | Complete reset followed by exposure to authentic records produced by an independent population trained under a separate derived seed. |
+| 5 | `partial_deletion` | Degradation perturbation | Deterministic erasure of `archiveDeletionFraction` of authentic ancestral records prior to exposure. |
+| 6 | `direct_state_transfer` | Positive control | Bypasses reset and archive mediation by deep-copying ancestral Q-tables directly into the new generation. |
+
+### Sandbox vs. Locked Experiments
+
+- **SANDBOX** mode allows interactive stepping, playback, live parameter changes, and logged interventions (delete 25% of archive, scramble archive, force turnover).
+- **LOCKED EXPERIMENT** mode disables mid-run parameter mutation and sandbox interventions, supports multi-trial randomized suites across selected conditions, and offers **paired seeds** (each trial $t$ derives an identical Generation-0 founder and identical live environmental state sequences across conditions so divergence begins strictly at generational transmission).
+
+---
+
+## 4. Metric Definitions & Limitations
+
+1. **Communication Accuracy**
+   $$\text{Acc} = \frac{1}{N} \sum_{t=1}^{N} \mathbb{I}(\hat{s}_t = s_t)$$
+   Measured during frozen evaluation ($\varepsilon = 0$, no updates).
+   *Limitation*: High accuracy indicates functional coordination within a generation, not whether ancestral conventions were preserved or re-invented.
+
+2. **Chance Baseline**
+   $$\text{Acc}_{\text{chance}} = \frac{1}{|S|}$$
+   Exact expected accuracy under uniform target-state sampling without channel information.
+   *Limitation*: Individual finite-sample evaluations exhibit binomial sampling variance $\text{Var} = \frac{p(1-p)}{N}$.
+
+3. **Learning Efficiency**
+   - **Normalized AUC**: $\text{AUC} = \frac{1}{T}\sum_{t=1}^{T} r_t \in [0, 1]$ across training steps.
+   - **Early-Phase Accuracy**: Mean reward over the first 20% of training steps (sensitive to archive head-start or interference).
+   - **Steps to Criterion**: First training step where rolling-window (50-step) accuracy reaches $\theta = \frac{1}{|S|} + 0.7(1 - \frac{1}{|S|})$ (`null` if unreached).
+   *Limitation*: Sensitive to exploration rate $\varepsilon$ and window size; early accuracy can be depressed even if asymptotic accuracy is high.
+
+4. **Symbol-Meaning Distributions & Mutual Information**
+   Empirical joint $P(s, m)$, conditional production $P(m \mid s)$, comprehension $P(\hat{s} \mid m)$, Shannon entropies $H(S), H(M)$, and plug-in mutual information:
+   $$I(S; M) = \sum_{s, m} P(s, m) \log_2 \frac{P(s, m)}{P(s)P(m)}, \qquad \text{NMI} = \frac{I(S; M)}{\log_2 \min(|S|, |M|)}$$
+   *Limitation*: Plug-in MI has positive finite-sample bias (mitigated by large frozen evaluation $N$) and is invariant to arbitrary symbol relabeling.
+
+5. **Cross-Population Compatibility**
+   $$\text{Compat}(g, g') = \frac{1}{2}\big[\text{Acc}(S_g \to R_{g'}) + \text{Acc}(S_{g'} \to R_g)\big]$$
+   Measured against both immediate parent ($g-1$) and founding population ($0$) under frozen policies.
+   *Limitation*: Combines sender production and receiver decoding shifts; asymmetric drift requires inspecting $P(m \mid s)$ and $P(\hat{s} \mid m)$ separately.
+
+6. **Ancestral Convention Similarity & Semantic Drift**
+   Using base-2 Jensen-Shannon Divergence $\text{JSD}_2 \in [0, 1]$ without permuting symbol identities:
+   $$\text{Drift}(g, g_{\text{ref}}) = \frac{1}{|S|} \sum_{s \in S} \text{JSD}_2\big(P_g(\cdot \mid s) \,\|\, P_{g_{\text{ref}}}(\cdot \mid s)\big), \qquad \text{Sim}(g, g_{\text{ref}}) = 1 - \text{Drift}(g, g_{\text{ref}})$$
+   Also reports **Argmax Convention Agreement** (fraction of states sharing the same modal symbol).
+   *Limitation*: Because discrete symbols are arbitrary, two populations with distinct optimal bijections score high drift ($\approx 1$) and low compatibility despite both achieving optimal internal communication.
+
+7. **Communication Ablation Results**
+   Frozen evaluation repeated on identical target-state sequences with the delivered channel symbol replaced by a uniform random symbol, reporting `ablatedAccuracy` and `ablationDelta = evalAccuracy - ablatedAccuracy`.
+   *Limitation*: Confirms absence of unintended leakage during evaluation; does not independently verify archive-phase bugs, which are tested via dedicated unit tests.
+
+---
+
+## 5. Reproducibility Protocol
+
+- **PRNG**: Deterministic Mulberry32 PRNG (`src/engine/prng.ts`) with FNV-1a + SplitMix32 child stream derivation (`env_train`, `agent_train`, `archive_prep`, `archive_expose`, `eval_env`, `eval_agent`, `eval_ablate_ch`, `unrelated_population`). `Math.random()` is never used in `src/engine/`.
+- **Exports**:
+  - **JSON Export** contains `schemaVersion`, `softwareVersion`, `exportedAtIso`, `executionEnvironment`, `mode`, `seed`, `agentArchitecture`, full `config`, `interventionHistory`, `generations`, `genealogy`, `finalAgents`, `rawObservations`, and `suiteResult` (when run in Locked Experiment mode).
+  - **CSV Export** contains tidy per-generation / per-trial tabular metrics for analysis in Python, R, or Julia.
+- **Replay Verification**: Both the UI (`VERIFY REPLAY`) and `tests/deterministicReplay.test.ts` verify bit-for-bit identical replay from the same configuration and seed within the documented ECMAScript/IEEE-754 execution environment.
+
+---
+
+## 6. Development, Testing & Build
+
+```bash
+# Install dependencies
+npm install
+
+# Run automated verification suite (Vitest)
+npm test
+
+# Type-check strict TypeScript
+npm run typecheck
+
+# Start local development server
+npm run dev
+
+# Build static production bundle (output in dist/)
+npm run build
+```
+
+### Project Layout
+
+```text
+palimpsest/
+├── index.html                  # Accessible semantic HTML5 application shell
+├── src/
+│   ├── engine/                 # Headless deterministic simulation engine (no DOM/WebGL)
+│   │   ├── types.ts            # Schemas, conditions, export interfaces
+│   │   ├── prng.ts             # Seeded Mulberry32 PRNG & FNV-1a sub-stream derivation
+│   │   ├── agents.ts           # Strictly isolated SenderAgent & ReceiverAgent
+│   │   ├── archives.ts         # All 6 condition archive transformations
+│   │   ├── metrics.ts          # Accuracy, MI/NMI, JSD drift, compatibility, AUC, stats
+│   │   ├── observer.ts         # Separate ground-truth observational subsystem & exporters
+│   │   └── simulation.ts       # Core engine, multi-trial suite runner, replay verifier
+│   ├── worker/                 # Frame-rate-independent Web Worker & message protocol
+│   ├── viz/                    # Read-only Three.js isometric laboratory viewport & palette
+│   ├── ui/                     # High-DPI Canvas charts, genealogy SVG, matrix/agent inspector
+│   ├── styles/lab.css          # Restrained late-1980s computational lab stylesheet
+│   └── main.ts                 # Browser UI controller
+└── tests/                      # Vitest automated verification suite
+```
+
+## License
+
+MIT
