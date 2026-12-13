@@ -131,7 +131,7 @@ At each generation boundary $g \to g+1$:
 # Install dependencies
 npm install
 
-# Run automated verification suite (Vitest)
+# Run automated unit & integration tests (Vitest — 8 files, 28 tests)
 npm test
 
 # Type-check strict TypeScript
@@ -142,28 +142,49 @@ npm run dev
 
 # Build static production bundle (output in dist/)
 npm run build
+
+# Run full automated browser E2E regression suite (36 tests + 15 visual captures)
+# Requires the production preview server running on http://127.0.0.1:4173/
+npm run test:e2e
 ```
+
+### Verification & Documentation Artifacts
+
+- `HELP.md` — Plain-language user guide (mirrored inside the in-app Help workspace).
+- `AUDIT.md` — Comprehensive functional audit, 42-control interaction inventory, and defect repair log.
+- `USER_ACCEPTANCE_TESTS.md` — Persona-based acceptance verification (First-Time Visitor, Researcher, Scientific Skeptic).
+- `TEST_REPORT.md` — Full automated unit, integration, 12-check browser self-test, and 36-test E2E report.
+- `verification_evidence/` — Captured browser screenshots, machine-readable `e2e_report.json`, and verified JSON/CSV downloads.
 
 ### Project Layout
 
 ```text
 palimpsest/
-├── index.html                  # Accessible semantic HTML5 application shell
+├── index.html                  # Accessible Spotify/Photoshop desktop studio shell
+├── HELP.md                     # Standalone plain-language user documentation
+├── AUDIT.md                    # Complete functional audit & control inventory
+├── USER_ACCEPTANCE_TESTS.md    # Persona acceptance verification report
+├── TEST_REPORT.md              # Automated & browser test execution report
 ├── src/
 │   ├── engine/                 # Headless deterministic simulation engine (no DOM/WebGL)
-│   │   ├── types.ts            # Schemas, conditions, export interfaces
+│   │   ├── types.ts            # Schemas, lifecycle states, conditions, export interfaces
 │   │   ├── prng.ts             # Seeded Mulberry32 PRNG & FNV-1a sub-stream derivation
 │   │   ├── agents.ts           # Strictly isolated SenderAgent & ReceiverAgent
 │   │   ├── archives.ts         # All 6 condition archive transformations
 │   │   ├── metrics.ts          # Accuracy, MI/NMI, JSD drift, compatibility, AUC, stats
 │   │   ├── observer.ts         # Separate ground-truth observational subsystem & exporters
-│   │   └── simulation.ts       # Core engine, multi-trial suite runner, replay verifier
-│   ├── worker/                 # Frame-rate-independent Web Worker & message protocol
+│   │   ├── simulation.ts       # Core engine, config validation, suite runner, replay verifier
+│   │   └── selfTests.ts        # 11 shared engine verification routines
+│   ├── worker/                 # Frame-rate-independent Web Worker, handshake & loop safety
 │   ├── viz/                    # Read-only Three.js isometric laboratory viewport & palette
-│   ├── ui/                     # High-DPI Canvas charts, genealogy SVG, matrix/agent inspector
-│   ├── styles/lab.css          # Restrained late-1980s computational lab stylesheet
-│   └── main.ts                 # Browser UI controller
-└── tests/                      # Vitest automated verification suite
+│   ├── ui/                     # Presets (Demo A + Demo B + guided labs), charts, genealogy,
+│   │                           # contextual inspectors, layout persistence, results store,
+│   │                           # live browser worker self-test, and Help content
+│   ├── styles/lab.css          # Contemporary dark studio stylesheet
+│   └── main.ts                 # Lifecycle-managed studio application controller
+└── tests/
+    ├── *.test.ts               # Vitest unit, scientific & integration test specs
+    └── e2e/run_e2e.py          # Automated Playwright E2E regression suite (E2E-01..E2E-36)
 ```
 
 ## License

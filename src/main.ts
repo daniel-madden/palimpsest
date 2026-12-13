@@ -1,13 +1,19 @@
 /**
  * PALIMPSEST — Desktop Scientific Studio Application Controller
  *
- * Spotify-inspired navigation & playback transport paired with Photoshop-style
- * resizable panels and a contextual right inspector. Preserves the headless
- * deterministic simulation engine and Web Worker execution architecture.
+ * Manages explicit simulation lifecycle state, Web Worker handshake & recovery,
+ * calibrated playback speeds, validated always-accessible configuration,
+ * observable activity feed, recent-interaction inspection, Developer Diagnostics,
+ * 12 genuine browser self-tests, and saved result reopening/comparison/export.
  */
 
 import './styles/lab.css';
-import { SELF_TEST_DEFINITIONS, type SelfTestResult } from './engine/selfTests.ts';
+import {
+  SELF_TEST_DEFINITIONS,
+  WORKER_SELF_TEST_DEFINITION,
+  type SelfTestResult,
+} from './engine/selfTests.ts';
+import { validateConfig } from './engine/simulation.ts';
 import {
   ALL_CONDITIONS,
   CONDITION_DESCRIPTIONS,
@@ -18,7 +24,9 @@ import {
   type ExperimentalCondition,
   type ExperimentMode,
   type ExperimentSuiteResult,
+  type SignalVisualEvent,
   type SimulationConfig,
+  type SimulationLifecycleState,
   type SimulationSnapshot,
 } from './engine/types.ts';
 import {
@@ -33,6 +41,7 @@ import {
   renderAgentInspectorHTML,
   renderAgentInspectorPanel,
   renderArchiveInspectorHTML,
+  renderInteractionInspectorHTML,
   renderSymbolMeaningPanel,
 } from './ui/inspector.ts';
 import { LayoutController } from './ui/layoutPersistence.ts';
@@ -45,6 +54,8 @@ import {
   type PresetId,
 } from './ui/presets.ts';
 import { ResultsStore, type SavedResultEntry } from './ui/resultsStore.ts';
+import { runBrowserWorkerSelfTest } from './ui/workerSelfTest.ts';
+import { getDiscreteColor, getSymbolGlyph } from './viz/palette.ts';
 import { WorldViewport, type ViewportSelection } from './viz/WorldViewport.ts';
 import type {
   MainToWorkerMessage,
@@ -62,20 +73,40 @@ type WorkspaceView =
 
 type ExperimentSubtab = 'simulation' | 'results' | 'communication' | 'genealogy';
 
+type InspectorSelection =
+  | ViewportSelection
+  | { kind: 'interaction'; event: SignalVisualEvent };
+
+interface ActivityLogItem {
+  readonly id: number;
+  readonly text: string;
+  readonly timestamp: string;
+  readonly interaction?: SignalVisualEvent;
+}
+
 const worker = new Worker(new URL('./worker/simWorker.ts', import.meta.url), {
   type: 'module',
 });
 
 const resultsStore = new ResultsStore();
 
-// Application state
+// Explicit Lifecycle & Diagnostics State
+let lifecycleState: SimulationLifecycleState = 'initializing';
+let workerConnectionState: 'connecting' | 'connected' | 'error' = 'connecting';
+let lastWorkerMessageType = 'none';
+let lastWorkerMessageAt = '—';
+let lastRecordedError: string | null = null;
+let lastActiveLoopId = 0;
+
+// Application State
 let activeView: WorkspaceView = 'home';
 let activePreset: ExperimentPreset = EXPERIMENT_PRESETS[0]!;
 let activeSubtab: ExperimentSubtab = 'simulation';
 let activeConfig: SimulationConfig = { ...activePreset.config };
 let currentSnapshot: SimulationSnapshot | null = null;
 let currentSuiteResult: ExperimentSuiteResult | null = null;
-let currentSelection: ViewportSelection = null;
+let reopenedSavedEntry: SavedResultEntry | null = null;
+let currentSelection: InspectorSelection = null;
 let inspectedGeneration: number | null = null;
 let selectedResultId: string | null = null;
 let compareResultIds: string[] = [];
@@ -85,12 +116,20 @@ let isSuiteRunning = false;
 let suiteProgressText = '';
 let isDemoActive = false;
 let isSelfTestsRunning = false;
-let selfTestResults: SelfTestResult[] = SELF_TEST_DEFINITIONS.map((d) => ({
+let configValidationErrors: Record<string, string> = {};
+let configHasPendingEdits = false;
+let activityFeedOpen = false;
+let activitySeq = 0;
+let activityLog: ActivityLogItem[] = [];
+
+const ALL_BROWSER_TEST_DEFS = [...SELF_TEST_DEFINITIONS, WORKER_SELF_TEST_DEFINITION];
+let selfTestResults: SelfTestResult[] = ALL_BROWSER_TEST_DEFS.map((d) => ({
   ...d,
   status: 'not_run',
   observed: 'Not yet executed.',
   durationMs: null,
 }));
+
 let replayBanner: { state: 'idle' | 'running' | 'ok' | 'err'; text: string } = {
   state: 'idle',
   text: '',
@@ -118,9 +157,18 @@ const els = {
   settingsPopover: byId<HTMLDivElement>('settings-popover'),
   settingSignals: byId<HTMLInputElement>('setting-signals'),
   settingLiveInspector: byId<HTMLInputElement>('setting-live-inspector'),
+  btnOpenDiagnostics: byId<HTMLButtonElement>('btn-open-diagnostics'),
   btnResetLayout: byId<HTMLButtonElement>('btn-reset-layout'),
   btnClearResults: byId<HTMLButtonElement>('btn-clear-results'),
+  diagnosticsModal: byId<HTMLDivElement>('diagnostics-modal'),
+  btnCloseDiagnostics: byId<HTMLButtonElement>('btn-close-diagnostics'),
+  diagnosticsBody: byId<HTMLDivElement>('diagnostics-body'),
   drawerBackdrop: byId<HTMLDivElement>('drawer-backdrop'),
+
+  errorBanner: byId<HTMLDivElement>('error-banner'),
+  errorBannerMsg: byId<HTMLSpanElement>('error-banner-msg'),
+  btnErrorRecover: byId<HTMLButtonElement>('btn-error-recover'),
+  btnErrorDismiss: byId<HTMLButtonElement>('btn-error-dismiss'),
 
   leftNavContent: byId<HTMLDivElement>('left-nav-content'),
   resizeLeft: byId<HTMLDivElement>('resize-left'),
@@ -134,6 +182,7 @@ const els = {
   viewHelp: byId<HTMLElement>('view-help'),
 
   expSubbarMeta: byId<HTMLDivElement>('experiment-subbar-meta'),
+  savedBanner: byId<HTMLDivElement>('saved-banner'),
   demoBanner: byId<HTMLDivElement>('demo-banner'),
   subpanelSimulation: byId<HTMLDivElement>('subpanel-simulation'),
   subpanelResults: byId<HTMLDivElement>('subpanel-results'),
@@ -142,10 +191,19 @@ const els = {
 
   viewportStage: byId<HTMLDivElement>('viewport-stage'),
   viewportHost: byId<HTMLDivElement>('viewport-host'),
+  viewportLegendTop: byId<HTMLDivElement>('viewport-legend-top'),
+  viewportInteractionPill: byId<HTMLDivElement>('viewport-interaction-pill'),
   btnVpReset: byId<HTMLButtonElement>('btn-vp-reset'),
   btnVpFullscreen: byId<HTMLButtonElement>('btn-vp-fullscreen'),
 
+  btnToggleActivity: byId<HTMLButtonElement>('btn-toggle-activity'),
+  activityLatestPreview: byId<HTMLSpanElement>('activity-latest-preview'),
+  activityCaret: byId<HTMLSpanElement>('activity-caret'),
+  activityFeedBody: byId<HTMLDivElement>('activity-feed-body'),
+  activityFeedList: byId<HTMLUListElement>('activity-feed-list'),
+
   expResultsSummary: byId<HTMLDivElement>('exp-results-summary'),
+  expAblationCallout: byId<HTMLDivElement>('exp-ablation-callout'),
   chartLearning: byId<HTMLCanvasElement>('chart-learning'),
   chartGenerations: byId<HTMLCanvasElement>('chart-generations'),
   expSuiteContainer: byId<HTMLDivElement>('exp-suite-container'),
@@ -168,6 +226,7 @@ const els = {
   btnTransportPlay: byId<HTMLButtonElement>('btn-transport-play'),
   btnTransportStep: byId<HTMLButtonElement>('btn-transport-step'),
   btnTransportNextGen: byId<HTMLButtonElement>('btn-transport-nextgen'),
+  btnTransportComplete: byId<HTMLButtonElement>('btn-transport-complete'),
   transportStepCurr: byId<HTMLSpanElement>('transport-step-curr'),
   transportStepTotal: byId<HTMLSpanElement>('transport-step-total'),
   transportProgressBar: byId<HTMLDivElement>('transport-progressbar'),
@@ -175,19 +234,20 @@ const els = {
   transportSpeed: byId<HTMLSelectElement>('transport-speed'),
 };
 
-// Mount crisp icons in static chrome
+// Mount crisp static icons
 els.btnToggleLeft.innerHTML = icon('panelLeft', 16);
 els.btnToggleRight.innerHTML = icon('panelRight', 16);
 els.btnTopHelp.innerHTML = icon('help', 16);
 els.btnTopSettings.innerHTML = icon('settings', 16);
 els.btnCloseSettings.innerHTML = icon('close', 14);
+els.btnCloseDiagnostics.innerHTML = icon('close', 14);
 els.btnClearSelection.innerHTML = icon('close', 14);
 els.btnTransportRestart.innerHTML = icon('restart', 15);
 els.btnTransportPlay.innerHTML = icon('play', 16);
 els.btnTransportStep.innerHTML = icon('step', 15);
 els.btnTransportNextGen.innerHTML = icon('nextGen', 15);
 
-// Initialize Three.js read-only viewport
+// Read-only Three.js isometric viewport
 const viewport = new WorldViewport(els.viewportHost, (selection) => {
   currentSelection = selection;
   if (selection) {
@@ -196,7 +256,7 @@ const viewport = new WorldViewport(els.viewportHost, (selection) => {
   renderInspector(true);
 });
 
-// Initialize Resizable / Collapsible Layout Controller
+// Resizable / Collapsible Layout Controller
 const layout = new LayoutController({
   appEl: els.app,
   leftHandle: els.resizeLeft,
@@ -245,6 +305,106 @@ function formatPct(val: number | null): string {
 
 function formatNum(val: number | null, digits = 3): string {
   return val === null ? '—' : val.toFixed(digits);
+}
+
+function pushActivity(text: string, interaction?: SignalVisualEvent): void {
+  const now = new Date();
+  const timestamp = now.toTimeString().slice(0, 8);
+  activityLog.unshift({
+    id: ++activitySeq,
+    text,
+    timestamp,
+    interaction,
+  });
+  if (activityLog.length > 40) {
+    activityLog.length = 40;
+  }
+  renderActivityFeed();
+}
+
+function resetActivityLog(initialMessage: string): void {
+  activityLog = [];
+  pushActivity(initialMessage);
+}
+
+function renderActivityFeed(): void {
+  const latest = activityLog[0];
+  els.activityLatestPreview.textContent = latest ? latest.text : 'No activity yet';
+
+  if (!activityFeedOpen) return;
+
+  els.activityFeedList.innerHTML = activityLog
+    .map((item) => {
+      const clickable = item.interaction ? 'clickable' : '';
+      const attr = item.interaction ? `data-activity-id="${item.id}"` : '';
+      return `
+        <li class="activity-feed-item ${clickable}" ${attr}>
+          <span>${item.text}</span>
+          <span class="mono muted-note">${item.timestamp}</span>
+        </li>
+      `;
+    })
+    .join('');
+
+  els.activityFeedList
+    .querySelectorAll<HTMLLIElement>('.activity-feed-item.clickable')
+    .forEach((li) => {
+      li.addEventListener('click', () => {
+        const id = Number(li.dataset.activityId);
+        const found = activityLog.find((a) => a.id === id);
+        if (found?.interaction) {
+          currentSelection = { kind: 'interaction', event: found.interaction };
+          viewport.setSelection(null);
+          layout.ensureRightOpen();
+          renderInspector(true);
+        }
+      });
+    });
+}
+
+function showErrorBanner(message: string): void {
+  lastRecordedError = message;
+  lifecycleState = 'error';
+  els.errorBannerMsg.textContent = message;
+  els.errorBanner.hidden = false;
+  updateTransportBar();
+  renderDiagnosticsIfOpen();
+}
+
+function clearErrorBanner(): void {
+  els.errorBanner.hidden = true;
+}
+
+function updateViewportOverlays(
+  snap: SimulationSnapshot,
+  latestEvent?: SignalVisualEvent,
+): void {
+  els.viewportLegendTop.innerHTML = `
+    <span class="legend-chip"><span class="legend-swatch" style="background:#7da886;"></span>States (${snap.config.numStates})</span>
+    <span class="legend-chip"><span class="legend-swatch" style="background:#cfa25a;"></span>Senders (${snap.config.numSenders})</span>
+    <span class="legend-chip"><span class="legend-swatch" style="background:#67a99b;"></span>Receivers (${snap.config.numReceivers})</span>
+    <span class="legend-chip"><span class="legend-swatch" style="background:#6e94be;"></span>Archive (${snap.activeArchiveSummary.retainedRecordCount})</span>
+  `;
+
+  const ev = latestEvent ?? snap.recentInteractions[snap.recentInteractions.length - 1];
+  if (!ev) {
+    els.viewportInteractionPill.innerHTML = `Ready — ${snap.config.numSenders} sender(s), ${snap.config.numReceivers} receiver(s), ${snap.config.numStates} states initialized. Press Play or Step to observe.`;
+    return;
+  }
+
+  const outcomeHtml = ev.success
+    ? '<span class="outcome-match">Match (+1)</span>'
+    : '<span class="outcome-miss">Miss (0)</span>';
+  const symColor = getDiscreteColor(ev.symbol);
+  const phaseTag = ev.phase === 'archive_exposure' ? 'Archive read' : `Interaction #${ev.globalStep}`;
+
+  els.viewportInteractionPill.innerHTML = `
+    <span class="mono">${phaseTag}</span> ·
+    <strong>${ev.senderId}</strong> sees <span class="mono">S${ev.targetState}</span> →
+    sends <span class="mono" style="color:${symColor};font-weight:600;">${getSymbolGlyph(ev.symbol)}</span> →
+    <strong>${ev.receiverId}</strong> chooses <span class="mono">S${ev.receiverGuess}</span> ·
+    ${outcomeHtml}
+  `;
 }
 
 // ==========================================================================
@@ -311,7 +471,7 @@ function renderLeftNavigation(): void {
       layout.closeMobileDrawers();
       if (target.startsWith('preset:')) {
         const presetId = target.replace('preset:', '') as PresetId;
-        openExperiment(presetId, { autoStartDemo: false });
+        openExperiment(presetId, { autoStartDemo: false, keepExistingIfSame: true });
       } else if (target.startsWith('view:')) {
         const view = target.replace('view:', '') as WorkspaceView;
         navigateToView(view);
@@ -321,7 +481,7 @@ function renderLeftNavigation(): void {
 }
 
 // ==========================================================================
-// Workspace Routing
+// Workspace Routing (Preserves active simulation state on navigation)
 // ==========================================================================
 
 function navigateToView(view: WorkspaceView): void {
@@ -341,14 +501,16 @@ function navigateToView(view: WorkspaceView): void {
   els.viewSelftests.hidden = view !== 'selftests';
   els.viewHelp.hidden = view !== 'help';
 
-  const showTransport = view === 'experiment';
+  const showTransport = view === 'experiment' && reopenedSavedEntry === null;
   els.transportBar.hidden = !showTransport;
   els.app.classList.toggle('no-transport', !showTransport);
 
   const titles: Record<WorkspaceView, string> = {
     home: 'Welcome',
     experiments: 'Experiments',
-    experiment: `${activePreset.code}: ${activePreset.title}`,
+    experiment: reopenedSavedEntry
+      ? `Saved Result: ${reopenedSavedEntry.experimentName}`
+      : `${activePreset.code}: ${activePreset.title}`,
     results: 'Results Library',
     selftests: 'Scientific Self-Tests',
     help: 'Help & Documentation',
@@ -362,8 +524,10 @@ function navigateToView(view: WorkspaceView): void {
   if (view === 'selftests') renderSelfTestsView();
   if (view === 'help') renderHelpView();
   if (view === 'experiment') {
+    renderSavedBanner();
     requestAnimationFrame(() => {
       viewport.resize();
+      if (currentSnapshot) viewport.applySnapshot(currentSnapshot);
       redrawVisibleCharts();
     });
   }
@@ -371,24 +535,61 @@ function navigateToView(view: WorkspaceView): void {
   renderInspector(true);
 }
 
+function initializeExperimentConfig(config: SimulationConfig, resetLogs = true): boolean {
+  const validation = validateConfig(config);
+  configValidationErrors = validation.errors;
+  if (!validation.valid) {
+    renderInspector(true);
+    return false;
+  }
+
+  clearErrorBanner();
+  reopenedSavedEntry = null;
+  activeConfig = { ...validation.sanitized };
+  configHasPendingEdits = false;
+  currentSuiteResult = null;
+  els.expSuiteContainer.hidden = true;
+  els.expSuiteTable.innerHTML = '';
+  els.expAblationCallout.hidden = true;
+  currentSelection = null;
+  inspectedGeneration = null;
+  replayBanner = { state: 'idle', text: '' };
+  lifecycleState = 'initializing';
+  viewport.setSelection(null);
+
+  if (resetLogs) {
+    resetActivityLog(
+      `Initialized ${activePreset.title}: ${activeConfig.numSenders} sender(s), ${activeConfig.numReceivers} receiver(s), ${activeConfig.numStates} states × ${activeConfig.numSymbols} symbols (seed ${activeConfig.seed}).`,
+    );
+  }
+
+  sendToWorker({ type: 'INIT', config: activeConfig });
+  return true;
+}
+
 function openExperiment(
   presetId: PresetId,
-  options: { autoStartDemo?: boolean; keepExistingIfSame?: boolean } = {},
+  options: {
+    autoStartDemo?: boolean;
+    keepExistingIfSame?: boolean;
+    customConfig?: SimulationConfig;
+  } = {},
 ): void {
   const preset = getPresetById(presetId);
-  const switching = activePreset.id !== preset.id || !currentSnapshot;
+  const switching =
+    activePreset.id !== preset.id ||
+    !currentSnapshot ||
+    reopenedSavedEntry !== null ||
+    Boolean(options.customConfig);
 
   activePreset = preset;
   isDemoActive = Boolean(options.autoStartDemo);
+  reopenedSavedEntry = null;
 
   if (switching || !options.keepExistingIfSame || options.autoStartDemo) {
-    activeConfig = { ...preset.config };
-    currentSuiteResult = null;
-    currentSelection = null;
-    inspectedGeneration = null;
-    replayBanner = { state: 'idle', text: '' };
-    viewport.setSelection(null);
-    sendToWorker({ type: 'INIT', config: activeConfig });
+    const cfg = options.customConfig ? { ...options.customConfig } : { ...preset.config };
+    els.transportSpeed.value = preset.defaultSpeed;
+    initializeExperimentConfig(cfg, true);
   }
 
   setExperimentSubtab('simulation');
@@ -396,8 +597,9 @@ function openExperiment(
   renderDemoBanner();
 
   if (options.autoStartDemo) {
-    els.transportSpeed.value = '50';
-    sendToWorker({ type: 'PLAY', speed: 50 });
+    const demoSpeed: SimulationSpeed = preset.defaultSpeed;
+    els.transportSpeed.value = demoSpeed;
+    sendToWorker({ type: 'PLAY', speed: demoSpeed });
   }
 }
 
@@ -414,16 +616,76 @@ function setExperimentSubtab(tab: ExperimentSubtab): void {
   els.subpanelCommunication.hidden = tab !== 'communication';
   els.subpanelGenealogy.hidden = tab !== 'genealogy';
 
+  if (tab === 'results') {
+    renderExperimentResultsSubtab();
+  } else if (tab === 'communication') {
+    renderExperimentCommunicationSubtab();
+  } else if (tab === 'genealogy') {
+    renderExperimentGenealogySubtab();
+  }
+
   requestAnimationFrame(() => {
     if (tab === 'simulation') {
       viewport.resize();
+      if (currentSnapshot) viewport.applySnapshot(currentSnapshot);
     } else if (tab === 'results') {
       renderExperimentResultsSubtab();
-    } else if (tab === 'communication') {
-      renderExperimentCommunicationSubtab();
-    } else if (tab === 'genealogy') {
-      renderExperimentGenealogySubtab();
     }
+  });
+}
+
+function getEffectiveSnapshotForDisplay(): SimulationSnapshot | null {
+  if (!reopenedSavedEntry) return currentSnapshot;
+  const e = reopenedSavedEntry;
+  return {
+    softwareVersion: SOFTWARE_VERSION,
+    config: e.config,
+    globalStep: computeTotalPlannedSteps(e.config),
+    generation: Math.max(0, e.generations.length - 1),
+    generationStep: e.config.trainingStepsPerGen,
+    phase: 'complete',
+    isComplete: true,
+    agents: e.finalAgents,
+    activeArchiveSummary: {
+      conditionApplied: e.config.condition,
+      originalRecordCount: 0,
+      retainedRecordCount: 0,
+      exposureStepBudget: 0,
+      deletionFractionApplied: 0,
+      recordStateSamples: [],
+      recordSymbolSamples: [],
+      recordRewardSamples: [],
+    },
+    liveLearningCurve: e.generations.flatMap((g) => g.learningCurve),
+    completedGenerations: e.generations,
+    genealogy: e.genealogy,
+    interventions: e.interventions,
+    recentInteractions: [],
+    rawObservationCount: 0,
+  };
+}
+
+function renderSavedBanner(): void {
+  if (!reopenedSavedEntry || activeView !== 'experiment') {
+    els.savedBanner.hidden = true;
+    return;
+  }
+  const entry = reopenedSavedEntry;
+  const dateStr = new Date(entry.executedAtIso).toLocaleString();
+  els.savedBanner.hidden = false;
+  els.savedBanner.innerHTML = `
+    <span>Viewing saved result: <strong>${entry.experimentName}</strong> (${dateStr} · Seed <span class="mono">${entry.config.seed}</span>)</span>
+    <div class="action-row" style="flex:0 0 auto;">
+      <button type="button" class="btn-primary btn-sm" id="btn-rerun-saved">Re-run with this configuration</button>
+      <button type="button" class="btn-ghost btn-sm" id="btn-back-results">Back to Results</button>
+    </div>
+  `;
+  els.savedBanner.querySelector('#btn-rerun-saved')?.addEventListener('click', () => {
+    openExperiment(entry.presetId, { customConfig: { ...entry.config } });
+  });
+  els.savedBanner.querySelector('#btn-back-results')?.addEventListener('click', () => {
+    reopenedSavedEntry = null;
+    navigateToView('results');
   });
 }
 
@@ -432,17 +694,18 @@ function setExperimentSubtab(tab: ExperimentSubtab): void {
 // ==========================================================================
 
 function renderPresetCard(preset: ExperimentPreset): string {
+  const isControl = preset.id === 'demo_working_comm';
   return `
-    <article class="preset-card">
+    <article class="preset-card" data-preset-card="${preset.id}">
       <div class="preset-card-top">
         <span class="preset-code">${preset.code}</span>
-        <span class="preset-icon">${icon(preset.icon, 16)}</span>
+        ${preset.badge ? `<span class="preset-badge ${isControl ? 'control' : ''}">${preset.badge}</span>` : ''}
       </div>
       <h3 class="preset-title">${preset.title}</h3>
       <p class="preset-question">${preset.researchQuestion}</p>
       <p class="preset-summary">${preset.summary}</p>
       <div class="preset-footer">
-        <span class="muted-note">${CONDITION_SHORT_LABELS[preset.config.condition]} · ${preset.config.generations} gen</span>
+        <span class="muted-note">${preset.config.numSenders}S·${preset.config.numReceivers}R · ${CONDITION_SHORT_LABELS[preset.config.condition]}</span>
         <button type="button" class="btn-secondary btn-sm" data-launch-preset="${preset.id}">
           Open ${icon('arrowRight', 13)}
         </button>
@@ -470,6 +733,9 @@ function renderHomeView(): void {
           <button type="button" class="btn-primary" id="btn-home-demo">
             ${icon('play', 14)} Run the introductory demo
           </button>
+          <button type="button" class="btn-secondary" id="btn-home-control-demo">
+            ${icon('check', 14)} Watch fixed-policy control
+          </button>
           <button type="button" class="btn-secondary" id="btn-home-experiments">
             Explore experiments
           </button>
@@ -480,8 +746,8 @@ function renderHomeView(): void {
       </div>
 
       <div class="section-heading-row">
-        <h3 class="section-heading">Guided experiments</h3>
-        <span class="section-sub">Each experiment runs the genuine deterministic simulation engine</span>
+        <h3 class="section-heading">Guided experiments &amp; controls</h3>
+        <span class="section-sub">All presets run the genuine deterministic engine</span>
       </div>
       <div class="preset-grid">
         ${EXPERIMENT_PRESETS.map(renderPresetCard).join('')}
@@ -491,6 +757,9 @@ function renderHomeView(): void {
 
   els.viewHome.querySelector('#btn-home-demo')?.addEventListener('click', () => {
     openExperiment('first_contact', { autoStartDemo: true });
+  });
+  els.viewHome.querySelector('#btn-home-control-demo')?.addEventListener('click', () => {
+    openExperiment('demo_working_comm', { autoStartDemo: true });
   });
   els.viewHome.querySelector('#btn-home-experiments')?.addEventListener('click', () => {
     navigateToView('experiments');
@@ -508,8 +777,8 @@ function renderExperimentsCatalogView(): void {
         <div>
           <h2 class="page-title">Experiment Library</h2>
           <p class="page-subtitle">
-            Start with guided protocols investigating emergence, channel ablation, and informational inheritance,
-            or configure bespoke studies in the Custom Laboratory.
+            Compare a fixed-policy positive control against untrained agents learning from scratch, test
+            communication ablation and archive inheritance, or configure custom protocols in the Custom Laboratory.
           </p>
         </div>
       </div>
@@ -531,20 +800,21 @@ function bindPresetLaunchButtons(container: HTMLElement): void {
 }
 
 function renderDemoBanner(): void {
-  if (!isDemoActive || activeView !== 'experiment') {
+  if (!isDemoActive || activeView !== 'experiment' || reopenedSavedEntry !== null) {
     els.demoBanner.hidden = true;
     return;
   }
 
   const snap = currentSnapshot;
   const chancePct = snap ? (100 / snap.config.numStates).toFixed(0) : '25';
+  const isFixed = activePreset.id === 'demo_working_comm';
   els.demoBanner.hidden = false;
 
   if (!snap || snap.globalStep === 0) {
     els.demoBanner.innerHTML = `
       <div class="demo-banner-text">
-        <span class="demo-banner-title">Introductory Demo · Experiment 01: First Contact</span>
-        <span class="demo-banner-body">Senders (left) observe a target shape and transmit a discrete symbol. Receivers (right) see only the symbol and guess the shape.</span>
+        <span class="demo-banner-title">${isFixed ? 'Demo A · Fixed-Policy Positive Control (Not Emergent Learning)' : 'Demo B · Experiment 01: First Contact (Learning From Scratch)'}</span>
+        <span class="demo-banner-body">The Sender (left) observes a target shape and sends a symbol across the channel. The Receiver (right) sees only the symbol and tries to identify the shape.</span>
       </div>
       <div class="demo-banner-actions">
         <button type="button" class="btn-ghost btn-sm" id="btn-demo-exit">Exit demo</button>
@@ -555,15 +825,20 @@ function renderDemoBanner(): void {
     const recentStr = recent ? `${(recent.rollingAccuracy * 100).toFixed(1)}%` : 'measuring…';
     els.demoBanner.innerHTML = `
       <div class="demo-banner-text">
-        <span class="demo-banner-title">Demo running · Step ${snap.globalStep} / ${computeTotalPlannedSteps(snap.config)}</span>
-        <span class="demo-banner-body">Recent coordination: <strong>${recentStr}</strong> vs. random chance baseline (${chancePct}%). Click any agent to inspect its live lookup table, or pause anytime with Space.</span>
+        <span class="demo-banner-title">${isFixed ? 'Positive Control' : 'Introductory Demo'} · Interaction ${snap.globalStep} / ${computeTotalPlannedSteps(snap.config)}</span>
+        <span class="demo-banner-body">Recent accuracy: <strong>${recentStr}</strong> vs. random chance (${chancePct}%). ${isFixed ? 'Predefined mapping demonstrates working signaling.' : 'Watch agents update their Q-tables after matches (+1) and misses (0).'} Pause with Space or click Finish to jump to evaluation.</span>
       </div>
       <div class="demo-banner-actions">
         <button type="button" class="btn-ghost btn-sm" id="btn-demo-exit">Exit demo</button>
       </div>
     `;
   } else {
-    const interp = interpretCompletedRun(activePreset, snap.completedGenerations);
+    const interp = interpretCompletedRun(
+      activePreset,
+      snap.completedGenerations,
+      snap.config.agentArchitecture,
+    );
+    const nextPreset = activePreset.nextPresetId ? getPresetById(activePreset.nextPresetId) : null;
     els.demoBanner.innerHTML = `
       <div class="demo-banner-text">
         <span class="demo-banner-title">Demo complete · ${interp.headline}</span>
@@ -571,7 +846,11 @@ function renderDemoBanner(): void {
       </div>
       <div class="demo-banner-actions">
         <button type="button" class="btn-secondary btn-sm" id="btn-demo-results">Inspect results</button>
-        <button type="button" class="btn-primary btn-sm" id="btn-demo-next">Next: Radio Silence ${icon('arrowRight', 13)}</button>
+        ${
+          nextPreset
+            ? `<button type="button" class="btn-primary btn-sm" id="btn-demo-next">Next: ${nextPreset.title} ${icon('arrowRight', 13)}</button>`
+            : ''
+        }
         <button type="button" class="btn-ghost btn-sm" id="btn-demo-exit">Dismiss</button>
       </div>
     `;
@@ -585,7 +864,9 @@ function renderDemoBanner(): void {
     setExperimentSubtab('results');
   });
   els.demoBanner.querySelector('#btn-demo-next')?.addEventListener('click', () => {
-    openExperiment('radio_silence', { autoStartDemo: false });
+    if (activePreset.nextPresetId) {
+      openExperiment(activePreset.nextPresetId, { autoStartDemo: false });
+    }
   });
 }
 
@@ -594,7 +875,7 @@ function renderDemoBanner(): void {
 // ==========================================================================
 
 function renderExperimentResultsSubtab(): void {
-  const snap = currentSnapshot;
+  const snap = getEffectiveSnapshotForDisplay();
   if (!snap) return;
 
   const latest = snap.completedGenerations[snap.completedGenerations.length - 1] ?? null;
@@ -602,39 +883,78 @@ function renderExperimentResultsSubtab(): void {
 
   els.expResultsSummary.innerHTML = `
     <div class="metric-tile">
-      <div class="metric-tile-label">Coordination accuracy</div>
-      <div class="metric-tile-value">${latest ? formatPct(latest.evalAccuracy) : '—'}</div>
-      <div class="metric-tile-sub">${latest ? `Frozen eval (N = ${latest.evalSampleCount})` : 'Awaiting evaluation'}</div>
+      <div class="metric-tile-label">Frozen evaluation accuracy</div>
+      <div class="metric-tile-value">${latest ? formatPct(latest.evalAccuracy) : 'Not yet available'}</div>
+      <div class="metric-tile-sub">${latest ? `Gen ${latest.generation} · N = ${latest.evalSampleCount} (ε = 0)` : 'Completes at end of generation'}</div>
     </div>
     <div class="metric-tile">
-      <div class="metric-tile-label">Chance / Ablated</div>
+      <div class="metric-tile-label">Ablated channel accuracy</div>
       <div class="metric-tile-value">${latest ? formatPct(latest.ablatedAccuracy) : '—'}</div>
-      <div class="metric-tile-sub">Chance baseline: ${chancePct}%</div>
+      <div class="metric-tile-sub">Theoretical chance: ${chancePct}%</div>
     </div>
     <div class="metric-tile">
-      <div class="metric-tile-label">Mutual information</div>
+      <div class="metric-tile-label">Mutual information (NMI)</div>
       <div class="metric-tile-value">${latest ? formatNum(latest.normalizedMutualInformation, 2) : '—'}</div>
-      <div class="metric-tile-sub">${latest ? `${latest.mutualInformationBits.toFixed(2)} bits (NMI)` : 'I(S;M) —'}</div>
+      <div class="metric-tile-sub">${latest ? `I(S;M) = ${latest.mutualInformationBits.toFixed(2)} bits` : 'Empirical frozen eval'}</div>
     </div>
     <div class="metric-tile">
-      <div class="metric-tile-label">Learning efficiency</div>
+      <div class="metric-tile-label">Training efficiency (AUC)</div>
       <div class="metric-tile-value">${latest ? formatNum(latest.learningEfficiencyAUC, 2) : '—'}</div>
-      <div class="metric-tile-sub">${latest ? `Early 20%: ${formatPct(latest.earlyTrainingAccuracy)}` : 'AUC —'}</div>
+      <div class="metric-tile-sub">${latest ? `Early 20%: ${formatPct(latest.earlyTrainingAccuracy)}` : 'Training phase metric'}</div>
     </div>
     <div class="metric-tile">
       <div class="metric-tile-label">Ancestral similarity</div>
       <div class="metric-tile-value">${latest ? formatPct(latest.ancestralSimilarityPrev) : '—'}</div>
-      <div class="metric-tile-sub">${latest && latest.semanticDriftStep !== null ? `Drift: ${(latest.semanticDriftStep * 100).toFixed(1)}%` : 'Single generation'}</div>
+      <div class="metric-tile-sub">${latest && latest.semanticDriftStep !== null ? `Semantic drift: ${(latest.semanticDriftStep * 100).toFixed(1)}%` : 'Requires ≥ 2 generations'}</div>
     </div>
   `;
 
-  renderLearningCurveChart(els.chartLearning, snap);
-  renderGenerationMetricsChart(els.chartGenerations, snap.completedGenerations, snap.config.numStates);
+  // Dedicated Normal vs. Ablated comparison callout (especially informative for Radio Silence)
+  if (latest) {
+    const normPct = Math.round(latest.evalAccuracy * 100);
+    const ablPct = Math.round(latest.ablatedAccuracy * 100);
+    const chPct = Math.round(latest.chanceBaseline * 100);
+    els.expAblationCallout.hidden = false;
+    els.expAblationCallout.innerHTML = `
+      <div class="block-head">Communication ablation comparison (frozen policy, no retraining)</div>
+      <div class="ablation-bars">
+        <div class="ablation-bar-row">
+          <span>Normal channel</span>
+          <div class="ablation-track"><div class="ablation-fill" style="width:${normPct}%;background:var(--status-ok);"></div></div>
+          <span class="mono">${formatPct(latest.evalAccuracy)}</span>
+        </div>
+        <div class="ablation-bar-row">
+          <span>Ablated (random symbol)</span>
+          <div class="ablation-track"><div class="ablation-fill" style="width:${ablPct}%;background:var(--status-err);"></div></div>
+          <span class="mono">${formatPct(latest.ablatedAccuracy)}</span>
+        </div>
+        <div class="ablation-bar-row">
+          <span>Theoretical chance (1/|S|)</span>
+          <div class="ablation-track"><div class="ablation-fill" style="width:${chPct}%;background:var(--text-muted);"></div></div>
+          <span class="mono">${formatPct(latest.chanceBaseline)}</span>
+        </div>
+      </div>
+      <p class="muted-note" style="margin-top:8px;">
+        Ablation delta: <strong class="mono">${(latest.ablationDelta * 100).toFixed(1)}%</strong>.
+        Both evaluations test identical frozen agents on identical target-state sequences; only delivered symbols are randomized under ablation.
+      </p>
+    `;
+  } else {
+    els.expAblationCallout.hidden = true;
+  }
 
-  if (currentSuiteResult && currentSuiteResult.aggregates.length > 0) {
+  renderLearningCurveChart(els.chartLearning, snap);
+  renderGenerationMetricsChart(
+    els.chartGenerations,
+    snap.completedGenerations,
+    snap.config.numStates,
+  );
+
+  const suiteToShow = reopenedSavedEntry?.suiteResult ?? currentSuiteResult;
+  if (suiteToShow && suiteToShow.aggregates.length > 0) {
     els.expSuiteContainer.hidden = false;
-    renderSuiteComparisonChart(els.chartSuite, currentSuiteResult);
-    els.expSuiteTable.innerHTML = buildSuiteTableHTML(currentSuiteResult);
+    renderSuiteComparisonChart(els.chartSuite, suiteToShow);
+    els.expSuiteTable.innerHTML = buildSuiteTableHTML(suiteToShow);
   } else {
     els.expSuiteContainer.hidden = true;
   }
@@ -651,9 +971,9 @@ function buildSuiteTableHTML(suite: ExperimentSuiteResult): string {
 
   return `
     <p class="muted-note" style="margin: 10px 0 8px;">
-      Seed ${suite.suiteConfig.baseSeed} · ${suite.suiteConfig.trialsPerCondition} trials/condition ·
+      Base seed ${suite.suiteConfig.baseSeed} · ${suite.suiteConfig.trialsPerCondition} independent trials/condition ·
       Paired seeds: ${suite.suiteConfig.pairedSeeds ? 'Yes' : 'No'} ·
-      Mean ± 1 sample SD across trials.
+      Values report Mean ± 1 sample SD across trials.
     </p>
     <table class="data-table">
       <thead>
@@ -693,29 +1013,31 @@ function buildSuiteTableHTML(suite: ExperimentSuiteResult): string {
 }
 
 function renderExperimentCommunicationSubtab(): void {
-  if (!currentSnapshot) return;
-  renderSymbolMeaningPanel(els.commMatrixHost, currentSnapshot, inspectedGeneration);
+  const snap = getEffectiveSnapshotForDisplay();
+  if (!snap) return;
+  renderSymbolMeaningPanel(els.commMatrixHost, snap, inspectedGeneration);
   const selectedId = currentSelection?.kind === 'agent' ? currentSelection.id : null;
-  renderAgentInspectorPanel(els.commAgentHost, currentSnapshot, selectedId, (id) => {
+  renderAgentInspectorPanel(els.commAgentHost, snap, selectedId, (id) => {
     currentSelection = { kind: 'agent', id };
-    viewport.setSelection(currentSelection);
+    viewport.setSelection({ kind: 'agent', id });
     renderExperimentCommunicationSubtab();
     renderInspector(true);
   });
 }
 
 function renderExperimentGenealogySubtab(): void {
-  if (!currentSnapshot) return;
-  renderGenealogySVG(els.genealogyHost, currentSnapshot, inspectedGeneration, (gen) => {
+  const snap = getEffectiveSnapshotForDisplay();
+  if (!snap) return;
+  renderGenealogySVG(els.genealogyHost, snap, inspectedGeneration, (gen) => {
     inspectedGeneration = gen;
     renderExperimentGenealogySubtab();
     setExperimentSubtab('communication');
   });
 
-  const gens = currentSnapshot.completedGenerations;
+  const gens = snap.completedGenerations;
   if (gens.length === 0) {
     els.generationTableHost.innerHTML =
-      '<div class="empty-state">No completed generations recorded yet.</div>';
+      '<div class="empty-state">Not yet available — complete at least one generation to populate measurements.</div>';
     return;
   }
 
@@ -780,7 +1102,7 @@ function renderResultsLibraryView(): void {
         <div class="page-header">
           <div>
             <h2 class="page-title">Results Library</h2>
-            <p class="page-subtitle">Completed single runs and locked multi-trial comparisons appear here automatically for inspection, comparison, and JSON/CSV export.</p>
+            <p class="page-subtitle">Completed single runs and locked multi-trial comparisons are saved automatically in browser localStorage (up to 25 runs) for inspection, comparison, and JSON/CSV export.</p>
           </div>
         </div>
         <div class="surface-block">
@@ -844,7 +1166,7 @@ function renderResultsLibraryView(): void {
           </table>
         </div>
         <p class="muted-note" style="margin-top:8px;">
-          Note: Direct comparisons are most interpretable between runs sharing the same state/symbol cardinality and training budget. Individual runs (N = 1) do not establish statistical significance.
+          Note: Direct comparisons are most informative between runs sharing the same state/symbol cardinality and training budget. Individual runs (N = 1) do not establish statistical significance.
         </p>
       </div>
     `
@@ -900,7 +1222,7 @@ function renderResultsLibraryView(): void {
       <div class="page-header">
         <div>
           <h2 class="page-title">Results Library</h2>
-          <p class="page-subtitle">Reopen saved runs, compare compatible experiments side by side, or export reproducible JSON and CSV bundles.</p>
+          <p class="page-subtitle">Persisted locally in this browser (up to 25 runs; raw step logs are omitted from localStorage to stay within storage limits—use JSON/CSV export for archival records).</p>
         </div>
       </div>
       ${comparisonHtml}
@@ -961,19 +1283,30 @@ function renderResultsLibraryView(): void {
 }
 
 // ==========================================================================
-// Scientific Self-Tests View
+// Scientific Self-Tests View (12 Genuine Browser Checks)
 // ==========================================================================
 
 function renderSelfTestsView(): void {
   const passed = selfTestResults.filter((r) => r.status === 'pass').length;
-  const failed = selfTestResults.filter((r) => r.status === 'fail').length;
+  const failed = selfTestResults.filter((r) => r.status === 'fail' || r.status === 'error').length;
   const ran = passed + failed;
 
   const summaryLine = isSelfTestsRunning
-    ? `Executing genuine engine verification checks (${ran}/${selfTestResults.length})…`
+    ? `Executing genuine engine & worker verification checks (${ran}/${selfTestResults.length})…`
     : ran === 0
       ? 'No self-tests have been executed in this session yet.'
-      : `Executed ${ran} checks: ${passed} passed, ${failed} failed.`;
+      : `Executed ${ran} checks: ${passed} passed, ${failed} failed/errored.`;
+
+  const statusLabel = (s: SelfTestResult['status']) =>
+    s === 'not_run'
+      ? 'Not run'
+      : s === 'running'
+        ? 'Running'
+        : s === 'pass'
+          ? 'Passed'
+          : s === 'fail'
+            ? 'Failed'
+            : 'Error';
 
   els.viewSelftests.innerHTML = `
     <div class="page-wrap">
@@ -981,8 +1314,9 @@ function renderSelfTestsView(): void {
         <div>
           <h2 class="page-title">Scientific Self-Tests</h2>
           <p class="page-subtitle">
-            Execute genuine in-browser engine checks verifying determinism, memory resets, channel isolation,
-            archive transformations, metric formulas, and export integrity.
+            Execute 12 genuine in-browser checks verifying initialization, determinism, memory resets,
+            channel isolation, archive transforms, metric accuracy, exports, UI integration, and live
+            Web Worker communication.
           </p>
         </div>
         <button type="button" class="btn-primary" id="btn-run-selftests" ${isSelfTestsRunning ? 'disabled' : ''}>
@@ -993,8 +1327,8 @@ function renderSelfTestsView(): void {
       <div class="notice-box">
         <strong>Software verification vs. scientific hypotheses:</strong>
         Passing these checks establishes evidence that the simulation implementation obeys its documented
-        invariants (determinism, reset, isolation, and math accuracy). It does <em>not</em> establish the
-        truth of any scientific hypothesis about informational inheritance.
+        invariants. It does <em>not</em> establish the truth of any research hypothesis about informational
+        inheritance. Engine checks share code directly with Vitest (<code>src/engine/selfTests.ts</code>).
         <div style="margin-top:6px;color:var(--text-primary);">${summaryLine}</div>
       </div>
 
@@ -1002,14 +1336,14 @@ function renderSelfTestsView(): void {
         ${selfTestResults
           .map(
             (r) => `
-          <article class="selftest-row">
+          <article class="selftest-row" data-selftest-id="${r.id}">
             <div class="selftest-top">
               <div class="selftest-name">${r.name}</div>
               <div class="selftest-meta">
                 ${r.durationMs !== null ? `<span class="mono muted-note">${r.durationMs.toFixed(1)} ms</span>` : ''}
                 <span class="status-pill ${r.status}">
-                  ${r.status === 'pass' ? icon('check', 12) : r.status === 'fail' ? icon('alert', 12) : icon('circle', 12)}
-                  ${r.status === 'not_run' ? 'Not run' : r.status === 'pass' ? 'Pass' : 'Fail'}
+                  ${r.status === 'pass' ? icon('check', 12) : r.status === 'fail' || r.status === 'error' ? icon('alert', 12) : icon('circle', 12)}
+                  ${statusLabel(r.status)}
                 </span>
               </div>
             </div>
@@ -1024,7 +1358,7 @@ function renderSelfTestsView(): void {
               </div>
               <div>
                 <div class="selftest-col-label">Observed behavior</div>
-                <div class="selftest-col-text">${r.observed}</div>
+                <div class="selftest-col-text">${r.observed}${r.diagnostic ? `<br/><span style="color:var(--status-err);">Diagnostic: ${r.diagnostic}</span>` : ''}</div>
               </div>
             </div>
           </article>
@@ -1038,10 +1372,10 @@ function renderSelfTestsView(): void {
   els.viewSelftests.querySelector('#btn-run-selftests')?.addEventListener('click', () => {
     if (isSelfTestsRunning) return;
     isSelfTestsRunning = true;
-    selfTestResults = SELF_TEST_DEFINITIONS.map((d) => ({
+    selfTestResults = ALL_BROWSER_TEST_DEFS.map((d) => ({
       ...d,
-      status: 'not_run',
-      observed: 'Queued…',
+      status: 'running',
+      observed: 'Running…',
       durationMs: null,
     }));
     renderSelfTestsView();
@@ -1084,6 +1418,76 @@ function renderHelpView(): void {
 }
 
 // ==========================================================================
+// Developer Diagnostics Modal
+// ==========================================================================
+
+function renderDiagnosticsIfOpen(): void {
+  if (els.diagnosticsModal.hidden) return;
+  const vp = viewport.getDiagnostics();
+  const snap = currentSnapshot;
+
+  els.diagnosticsBody.innerHTML = `
+    <div class="prop-grid">
+      <div class="prop-item"><span class="prop-k">Lifecycle state</span><span class="prop-v mono">${lifecycleState}</span></div>
+      <div class="prop-item"><span class="prop-k">Worker connection</span><span class="prop-v mono">${workerConnectionState}</span></div>
+      <div class="prop-item"><span class="prop-k">Active experiment</span><span class="prop-v mono">${activePreset.id}</span></div>
+      <div class="prop-item"><span class="prop-k">Interaction counter</span><span class="prop-v mono">${snap?.globalStep ?? 0}</span></div>
+      <div class="prop-item"><span class="prop-k">Rendered agents</span><span class="prop-v mono">${vp.renderedAgentCount} (${vp.renderedSenderCount}S / ${vp.renderedReceiverCount}R)</span></div>
+      <div class="prop-item"><span class="prop-k">Renderer status</span><span class="prop-v mono">${vp.rendererStatus} (${vp.canvasWidth}×${vp.canvasHeight})</span></div>
+      <div class="prop-item"><span class="prop-k">Last worker message</span><span class="prop-v mono">${lastWorkerMessageType}</span></div>
+      <div class="prop-item"><span class="prop-k">Last message time</span><span class="prop-v mono">${lastWorkerMessageAt}</span></div>
+      <div class="prop-item"><span class="prop-k">Active loop token</span><span class="prop-v mono">#${lastActiveLoopId}</span></div>
+      <div class="prop-item"><span class="prop-k">Last error</span><span class="prop-v">${lastRecordedError ?? 'None'}</span></div>
+    </div>
+
+    <div class="inspector-subsection">
+      <div class="subsection-title">Applied configuration</div>
+      <pre class="diag-pre">${JSON.stringify(snap?.config ?? activeConfig, null, 2)}</pre>
+    </div>
+
+    <div class="inspector-subsection">
+      <div class="subsection-title">Latest snapshot summary</div>
+      <pre class="diag-pre">${JSON.stringify(
+        snap
+          ? {
+              generation: snap.generation,
+              globalStep: snap.globalStep,
+              phase: snap.phase,
+              isComplete: snap.isComplete,
+              completedGenerations: snap.completedGenerations.length,
+              rawObservationCount: snap.rawObservationCount,
+              activeArchiveRecords: snap.activeArchiveSummary.retainedRecordCount,
+            }
+          : null,
+        null,
+        2,
+      )}</pre>
+    </div>
+
+    <div class="action-row">
+      <button type="button" class="btn-danger btn-sm" id="btn-diag-sim-error">
+        Simulate worker error (test recovery)
+      </button>
+      <button type="button" class="btn-secondary btn-sm" id="btn-diag-refresh">
+        Refresh diagnostics
+      </button>
+    </div>
+  `;
+
+  els.diagnosticsBody.querySelector('#btn-diag-sim-error')?.addEventListener('click', () => {
+    els.diagnosticsModal.hidden = true;
+    sendToWorker({
+      type: 'SIMULATE_ERROR',
+      reason: 'Controlled worker exception triggered from Developer Diagnostics.',
+    });
+  });
+
+  els.diagnosticsBody.querySelector('#btn-diag-refresh')?.addEventListener('click', () => {
+    renderDiagnosticsIfOpen();
+  });
+}
+
+// ==========================================================================
 // Contextual Right Inspector (Photoshop Properties style)
 // ==========================================================================
 
@@ -1091,19 +1495,287 @@ function computeInspectorKey(): string {
   if (activeView === 'home') return 'home';
   if (activeView === 'experiments') return 'experiments';
   if (activeView === 'help') return 'help';
-  if (activeView === 'selftests') return `selftests:${isSelfTestsRunning}:${selfTestResults.filter((r) => r.status === 'pass').length}`;
-  if (activeView === 'results') return `results:${selectedResultId ?? 'none'}:${resultsStore.list().length}`;
+  if (activeView === 'selftests') {
+    return `selftests:${isSelfTestsRunning}:${selfTestResults.filter((r) => r.status === 'pass').length}`;
+  }
+  if (activeView === 'results') {
+    return `results:${selectedResultId ?? 'none'}:${resultsStore.list().length}`;
+  }
 
-  // Active experiment workspace
-  if (currentSelection?.kind === 'agent') return `agent:${currentSelection.id}:${currentSnapshot?.generation ?? 0}`;
-  if (currentSelection?.kind === 'archive') return `archive:${currentSnapshot?.generation ?? 0}:${currentSnapshot?.activeArchiveSummary.retainedRecordCount ?? 0}`;
+  if (reopenedSavedEntry) {
+    return `saved_reopen:${reopenedSavedEntry.id}`;
+  }
+
+  if (currentSelection?.kind === 'interaction') {
+    return `interaction:${currentSelection.event.globalStep}`;
+  }
+  if (currentSelection?.kind === 'agent') {
+    return `agent:${currentSelection.id}:${currentSnapshot?.generation ?? 0}`;
+  }
+  if (currentSelection?.kind === 'archive') {
+    return `archive:${currentSnapshot?.generation ?? 0}:${currentSnapshot?.activeArchiveSummary.retainedRecordCount ?? 0}`;
+  }
+
+  const errKeys = Object.keys(configValidationErrors).sort().join(',');
   if (!currentSnapshot || (currentSnapshot.globalStep === 0 && !isPlaying && !isSuiteRunning)) {
-    return `exp_pre:${activePreset.id}:${activeConfig.mode}:${activeConfig.condition}`;
+    return `exp_pre:${activePreset.id}:${activeConfig.mode}:${activeConfig.condition}:${errKeys}:${configHasPendingEdits}`;
   }
   if (currentSnapshot.isComplete && !isSuiteRunning) {
-    return `exp_done:${activePreset.id}:${currentSnapshot.globalStep}:${Boolean(currentSuiteResult)}`;
+    return `exp_done:${activePreset.id}:${currentSnapshot.globalStep}:${Boolean(currentSuiteResult)}:${errKeys}`;
   }
-  return `exp_run:${activePreset.id}:${isSuiteRunning}`;
+  return `exp_run:${activePreset.id}:${isSuiteRunning}:${isPlaying}:${errKeys}`;
+}
+
+function buildConfigurationFormHTML(cfg: SimulationConfig, openAdvancedByDefault: boolean, requiresRestartNotice: boolean): string {
+  const conditionOptions = ALL_CONDITIONS.map(
+    (c) => `<option value="${c}" ${c === cfg.condition ? 'selected' : ''}>${CONDITION_LABELS[c]}</option>`,
+  ).join('');
+  const locked = cfg.mode === 'locked_experiment';
+
+  const errHtml = (field: string) =>
+    configValidationErrors[field]
+      ? `<div class="field-error" data-error-for="${field}">${configValidationErrors[field]}</div>`
+      : '';
+  const invCls = (field: string) => (configValidationErrors[field] ? 'invalid' : '');
+
+  return `
+    ${
+      requiresRestartNotice
+        ? '<p class="muted-note">Changing parameters below requires restarting the current experiment.</p>'
+        : ''
+    }
+    ${
+      configHasPendingEdits
+        ? '<div class="dirty-notice">Unsaved parameter edits — click <strong>Apply &amp; Restart</strong> to execute with your changes.</div>'
+        : ''
+    }
+
+    <div class="field-grid-2">
+      <div class="inspector-field">
+        <label class="field-label" for="insp-seed">Random seed</label>
+        <input id="insp-seed" type="number" class="ui-input mono ${invCls('seed')}" value="${cfg.seed}" />
+        ${errHtml('seed')}
+      </div>
+      <div class="inspector-field">
+        <label class="field-label" for="insp-gens">Generations</label>
+        <input id="insp-gens" type="number" class="ui-input mono ${invCls('generations')}" min="1" max="20" value="${cfg.generations}" />
+        ${errHtml('generations')}
+      </div>
+    </div>
+
+    <div class="inspector-field" style="margin-top:6px;">
+      <label class="field-label" for="insp-condition">Archive condition</label>
+      <select id="insp-condition" class="ui-select">${conditionOptions}</select>
+    </div>
+    <p class="muted-note">${CONDITION_DESCRIPTIONS[cfg.condition]}</p>
+
+    <details class="inspector-collapse" id="insp-advanced-details" ${openAdvancedByDefault || Object.keys(configValidationErrors).length > 0 ? 'open' : ''}>
+      <summary>Advanced configuration</summary>
+      <div class="collapse-body">
+        <div class="inspector-field">
+          <label class="field-label" for="insp-mode">Protocol mode</label>
+          <select id="insp-mode" class="ui-select">
+            <option value="sandbox" ${!locked ? 'selected' : ''}>Exploratory Sandbox (interventions allowed)</option>
+            <option value="locked_experiment" ${locked ? 'selected' : ''}>Locked Experiment (reproducible protocol)</option>
+          </select>
+        </div>
+
+        <div class="field-grid-2">
+          <div class="inspector-field">
+            <label class="field-label" for="insp-arch">Policy architecture</label>
+            <select id="insp-arch" class="ui-select">
+              <option value="tabular_q" ${cfg.agentArchitecture === 'tabular_q' ? 'selected' : ''}>Tabular Q-learning</option>
+              <option value="fixed_optimal_policy" ${cfg.agentArchitecture === 'fixed_optimal_policy' ? 'selected' : ''}>Fixed Optimal (+Control)</option>
+            </select>
+          </div>
+          <div class="inspector-field">
+            <label class="field-label" for="insp-states">Target states |S|</label>
+            <input id="insp-states" type="number" class="ui-input mono ${invCls('numStates')}" min="2" max="8" value="${cfg.numStates}" />
+            ${errHtml('numStates')}
+          </div>
+          <div class="inspector-field">
+            <label class="field-label" for="insp-symbols">Symbols |M|</label>
+            <input id="insp-symbols" type="number" class="ui-input mono ${invCls('numSymbols')}" min="2" max="8" value="${cfg.numSymbols}" />
+            ${errHtml('numSymbols')}
+          </div>
+          <div class="inspector-field">
+            <label class="field-label" for="insp-senders">Senders</label>
+            <input id="insp-senders" type="number" class="ui-input mono ${invCls('numSenders')}" min="1" max="12" value="${cfg.numSenders}" />
+            ${errHtml('numSenders')}
+          </div>
+          <div class="inspector-field">
+            <label class="field-label" for="insp-receivers">Receivers</label>
+            <input id="insp-receivers" type="number" class="ui-input mono ${invCls('numReceivers')}" min="1" max="12" value="${cfg.numReceivers}" />
+            ${errHtml('numReceivers')}
+          </div>
+          <div class="inspector-field">
+            <label class="field-label" for="insp-train">Train steps/gen</label>
+            <input id="insp-train" type="number" class="ui-input mono ${invCls('trainingStepsPerGen')}" min="20" max="10000" step="20" value="${cfg.trainingStepsPerGen}" />
+            ${errHtml('trainingStepsPerGen')}
+          </div>
+          <div class="inspector-field">
+            <label class="field-label" for="insp-eval">Frozen eval steps</label>
+            <input id="insp-eval" type="number" class="ui-input mono ${invCls('evaluationStepsPerGen')}" min="20" max="4000" step="20" value="${cfg.evaluationStepsPerGen}" />
+            ${errHtml('evaluationStepsPerGen')}
+          </div>
+          <div class="inspector-field">
+            <label class="field-label" for="insp-arch-cap">Archive records</label>
+            <input id="insp-arch-cap" type="number" class="ui-input mono ${invCls('archiveCapacity')}" min="10" max="4000" step="20" value="${cfg.archiveCapacity}" />
+            ${errHtml('archiveCapacity')}
+          </div>
+          <div class="inspector-field">
+            <label class="field-label" for="insp-arch-exp">Archive exposure</label>
+            <input id="insp-arch-exp" type="number" class="ui-input mono ${invCls('archiveExposureSteps')}" min="0" max="4000" step="20" value="${cfg.archiveExposureSteps}" />
+            ${errHtml('archiveExposureSteps')}
+          </div>
+          <div class="inspector-field">
+            <label class="field-label" for="insp-del">Deletion fraction</label>
+            <input id="insp-del" type="number" class="ui-input mono ${invCls('archiveDeletionFraction')}" min="0" max="1" step="0.05" value="${cfg.archiveDeletionFraction}" />
+            ${errHtml('archiveDeletionFraction')}
+          </div>
+          <div class="inspector-field">
+            <label class="field-label" for="insp-lr">Learning rate α</label>
+            <input id="insp-lr" type="number" class="ui-input mono ${invCls('learningRate')}" min="0.005" max="1" step="0.02" value="${cfg.learningRate}" />
+            ${errHtml('learningRate')}
+          </div>
+          <div class="inspector-field">
+            <label class="field-label" for="insp-eps">Exploration ε</label>
+            <input id="insp-eps" type="number" class="ui-input mono ${invCls('explorationRate')}" min="0" max="1" step="0.02" value="${cfg.explorationRate}" />
+            ${errHtml('explorationRate')}
+          </div>
+        </div>
+
+        <div class="field-grid-2">
+          <div class="inspector-field">
+            <label class="field-label" for="insp-suite-trials">Suite trials/cond</label>
+            <input id="insp-suite-trials" type="number" class="ui-input mono" min="1" max="25" value="${activePreset.comparisonSuite?.trialsPerCondition ?? 3}" />
+          </div>
+          <div class="inspector-field" style="justify-content:flex-end;">
+            <label class="check-row" for="insp-suite-paired">
+              <input id="insp-suite-paired" type="checkbox" checked />
+              Paired seeds
+            </label>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <div class="action-row" style="margin-top:6px;">
+      <button type="button" class="btn-primary btn-sm" id="btn-insp-apply">
+        ${requiresRestartNotice ? 'Apply & Restart' : 'Apply Configuration'}
+      </button>
+      <button type="button" class="btn-secondary btn-sm" id="btn-insp-reset-defaults">
+        Reset Defaults
+      </button>
+    </div>
+
+    <div class="action-row">
+      <button type="button" class="btn-secondary btn-sm" id="btn-insp-verify">Verify Replay</button>
+      ${
+        activePreset.id !== 'custom_lab'
+          ? '<button type="button" class="btn-ghost btn-sm" id="btn-insp-duplicate">Open in Custom Lab</button>'
+          : ''
+      }
+    </div>
+    ${replayBanner.state !== 'idle' ? `<div class="inline-status ${replayBanner.state === 'ok' ? 'ok' : replayBanner.state === 'err' ? 'err' : ''}">${replayBanner.text}</div>` : ''}
+  `;
+}
+
+function bindConfigurationFormEvents(): void {
+  const readForm = (): SimulationConfig => {
+    const valNum = (id: string) => {
+      const el = els.inspectorBody.querySelector<HTMLInputElement>(`#${id}`);
+      if (!el || el.value.trim() === '') return NaN;
+      return Number(el.value);
+    };
+    const valStr = (id: string, fallback: string) =>
+      els.inspectorBody.querySelector<HTMLSelectElement>(`#${id}`)?.value ?? fallback;
+
+    const lr = valNum('insp-lr');
+    return {
+      ...activeConfig,
+      seed: valNum('insp-seed'),
+      generations: valNum('insp-gens'),
+      condition: valStr('insp-condition', activeConfig.condition) as ExperimentalCondition,
+      mode: valStr('insp-mode', activeConfig.mode) as ExperimentMode,
+      agentArchitecture: valStr('insp-arch', activeConfig.agentArchitecture) as AgentArchitecture,
+      numStates: valNum('insp-states'),
+      numSymbols: valNum('insp-symbols'),
+      numSenders: valNum('insp-senders'),
+      numReceivers: valNum('insp-receivers'),
+      trainingStepsPerGen: valNum('insp-train'),
+      evaluationStepsPerGen: valNum('insp-eval'),
+      archiveCapacity: valNum('insp-arch-cap'),
+      archiveExposureSteps: valNum('insp-arch-exp'),
+      archiveDeletionFraction: valNum('insp-del'),
+      learningRate: lr,
+      archiveLearningRate: lr,
+      explorationRate: valNum('insp-eps'),
+    };
+  };
+
+  // Mark pending edits cleanly when user modifies any config field
+  els.inspectorBody.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select').forEach((el) => {
+    if (el.id === 'insp-suite-trials' || el.id === 'insp-suite-paired') return;
+    el.addEventListener('input', () => {
+      configHasPendingEdits = true;
+    });
+  });
+
+  els.inspectorBody.querySelector('#btn-insp-apply')?.addEventListener('click', () => {
+    const candidate = readForm();
+    const ok = initializeExperimentConfig(candidate, true);
+    if (ok) {
+      renderInspector(true);
+      updateTransportBar();
+    }
+  });
+
+  els.inspectorBody.querySelector('#btn-insp-reset-defaults')?.addEventListener('click', () => {
+    configValidationErrors = {};
+    configHasPendingEdits = false;
+    initializeExperimentConfig({ ...activePreset.config }, true);
+    renderInspector(true);
+    updateTransportBar();
+  });
+
+  els.inspectorBody.querySelector('#btn-insp-verify')?.addEventListener('click', () => {
+    const candidate = readForm();
+    const validation = validateConfig(candidate);
+    configValidationErrors = validation.errors;
+    if (!validation.valid) {
+      renderInspector(true);
+      return;
+    }
+    replayBanner = { state: 'running', text: 'Checking two independent replays…' };
+    renderInspector(true);
+    sendToWorker({ type: 'VERIFY_REPLAY', config: validation.sanitized });
+  });
+
+  els.inspectorBody.querySelector('#btn-insp-duplicate')?.addEventListener('click', () => {
+    const candidate = readForm();
+    const validation = validateConfig(candidate);
+    openExperiment('custom_lab', { customConfig: validation.sanitized });
+  });
+
+  els.inspectorBody.querySelector('#btn-insp-run-suite')?.addEventListener('click', () => {
+    const candidate = readForm();
+    const validation = validateConfig(candidate);
+    configValidationErrors = validation.errors;
+    if (!validation.valid) {
+      renderInspector(true);
+      return;
+    }
+    activeConfig = validation.sanitized;
+    const trials = Number(
+      els.inspectorBody.querySelector<HTMLInputElement>('#insp-suite-trials')?.value ??
+        activePreset.comparisonSuite?.trialsPerCondition ??
+        3,
+    );
+    const paired =
+      els.inspectorBody.querySelector<HTMLInputElement>('#insp-suite-paired')?.checked ?? true;
+    startComparisonSuite(trials, paired);
+  });
 }
 
 function updateLiveInspectorFields(): void {
@@ -1126,24 +1798,20 @@ function updateLiveInspectorFields(): void {
       ? `${(latestGen.evalAccuracy * 100).toFixed(1)}% (eval)`
       : recent
         ? `${(recent.rollingAccuracy * 100).toFixed(1)}% (rolling)`
-        : 'Measuring…',
+        : 'Not yet available',
   );
   setTxt('insp-live-chance', `${(100 / snap.config.numStates).toFixed(1)}%`);
   setTxt(
     'insp-live-status',
     isSuiteRunning
       ? suiteProgressText || 'Running locked suite…'
-      : isPlaying
-        ? `Running · ${snap.phase.replace('_', ' ')}`
-        : snap.isComplete
-          ? 'Completed'
-          : `Paused · ${snap.phase.replace('_', ' ')}`,
+      : `${lifecycleState} · ${snap.phase.replace('_', ' ')}`,
   );
 
-  // If inspecting a specific agent while running, refresh its live metrics smoothly
+  // Refresh selected agent telemetry cleanly while running
   if (currentSelection?.kind === 'agent') {
-    const selectedId = currentSelection.id;
-    const agent = snap.agents.find((a) => a.id === selectedId);
+    const selId = currentSelection.id;
+    const agent = snap.agents.find((a) => a.id === selId);
     if (agent) {
       els.inspectorBody.innerHTML = renderAgentInspectorHTML(agent, snap.agents);
       els.inspectorBody
@@ -1151,7 +1819,7 @@ function updateLiveInspectorFields(): void {
         ?.addEventListener('change', (e) => {
           const val = (e.target as HTMLSelectElement).value;
           currentSelection = { kind: 'agent', id: val };
-          viewport.setSelection(currentSelection);
+          viewport.setSelection({ kind: 'agent', id: val });
           renderInspector(true);
         });
     }
@@ -1180,24 +1848,17 @@ function renderInspector(forceRebuild = false): void {
         </p>
       </div>
       <div class="inspector-subsection">
-        <div class="subsection-title">Open-ended outcomes</div>
+        <div class="subsection-title">Two ways to start</div>
         <p class="inspector-copy">
-          PALIMPSEST supports positive, negative, and inconclusive outcomes. It makes no assumption
-          that informational inheritance improves coordination.
-        </p>
-      </div>
-      <div class="inspector-subsection">
-        <div class="subsection-title">How to begin</div>
-        <p class="inspector-copy">
-          Click <strong>Run the introductory demo</strong> to watch two senders and two receivers
-          attempt to establish a shared code from scratch, or open any experiment from the Library.
+          Click <strong>Run the introductory demo</strong> to watch untrained agents learn from scratch,
+          or click <strong>Watch fixed-policy control</strong> to see a predefined working signaling mapping first.
         </p>
       </div>
       <div class="prop-grid">
         <div class="prop-item"><span class="prop-k">Engine version</span><span class="prop-v mono">v${SOFTWARE_VERSION}</span></div>
-        <div class="prop-item"><span class="prop-k">Determinism</span><span class="prop-v">Seeded PRNG</span></div>
+        <div class="prop-item"><span class="prop-k">Worker status</span><span class="prop-v mono">${workerConnectionState}</span></div>
         <div class="prop-item"><span class="prop-k">Conditions</span><span class="prop-v mono">6 protocols</span></div>
-        <div class="prop-item"><span class="prop-k">Self-tests</span><span class="prop-v mono">${SELF_TEST_DEFINITIONS.length} checks</span></div>
+        <div class="prop-item"><span class="prop-k">Self-tests</span><span class="prop-v mono">${ALL_BROWSER_TEST_DEFS.length} checks</span></div>
       </div>
     `;
     return;
@@ -1209,15 +1870,15 @@ function renderInspector(forceRebuild = false): void {
     els.inspectorTitle.textContent = 'Selecting a Protocol';
     els.inspectorBody.innerHTML = `
       <p class="inspector-copy">
-        Choose one of the four guided experiments to explore a specific research question immediately,
-        or select <strong>Custom Laboratory</strong> to configure all six inheritance conditions,
-        random seeds, and paired multi-trial suites.
+        Start with <strong>Known Working Communication</strong> (fixed-policy positive control) or
+        <strong>First Contact</strong> (untrained learning), then progress through ablation and archive studies.
       </p>
       <div class="inspector-subsection">
         <div class="subsection-title">Recommended sequence</div>
         <ol class="compact-log">
-          <li>First Contact — emergence above chance</li>
-          <li>Radio Silence — ablation control</li>
+          <li>Known Working Communication — positive control</li>
+          <li>First Contact — emergence above 25% chance</li>
+          <li>Radio Silence — communication ablation</li>
           <li>Ancestral Memory — authentic archive vs. reset</li>
           <li>Shattered Archives — erasure &amp; scrambling</li>
           <li>Custom Laboratory — full researcher controls</li>
@@ -1241,8 +1902,8 @@ function renderInspector(forceRebuild = false): void {
       <div class="inspector-subsection">
         <div class="subsection-title">Standalone guide</div>
         <p class="inspector-copy">
-          The same documentation is bundled in the project repository as <code>HELP.md</code>,
-          alongside the full technical methodology in <code>README.md</code>.
+          This guide is also available in the repository as <code>HELP.md</code>, alongside the full
+          methodology in <code>README.md</code>.
         </p>
       </div>
     `;
@@ -1252,19 +1913,21 @@ function renderInspector(forceRebuild = false): void {
   // 4. Self-Tests Inspector
   if (activeView === 'selftests') {
     const passCount = selfTestResults.filter((r) => r.status === 'pass').length;
-    const failCount = selfTestResults.filter((r) => r.status === 'fail').length;
+    const failCount = selfTestResults.filter(
+      (r) => r.status === 'fail' || r.status === 'error',
+    ).length;
     els.inspectorKicker.textContent = 'Verification';
     els.inspectorTitle.textContent = 'Self-Test Summary';
     els.inspectorBody.innerHTML = `
       <div class="prop-grid">
         <div class="prop-item"><span class="prop-k">Total checks</span><span class="prop-v mono">${selfTestResults.length}</span></div>
         <div class="prop-item"><span class="prop-k">Passed</span><span class="prop-v mono" style="color:var(--status-ok);">${passCount}</span></div>
-        <div class="prop-item"><span class="prop-k">Failed</span><span class="prop-v mono" style="color:${failCount > 0 ? 'var(--status-err)' : 'var(--text-primary)'};">${failCount}</span></div>
-        <div class="prop-item"><span class="prop-k">Execution</span><span class="prop-v">Web Worker</span></div>
+        <div class="prop-item"><span class="prop-k">Failed / Error</span><span class="prop-v mono" style="color:${failCount > 0 ? 'var(--status-err)' : 'var(--text-primary)'};">${failCount}</span></div>
+        <div class="prop-item"><span class="prop-k">Worker check</span><span class="prop-v">Live round-trip</span></div>
       </div>
       <p class="inspector-copy">
-        These browser routines share verification logic directly with the Vitest test suite in
-        <code>src/engine/selfTests.ts</code> and run genuine engine calculations.
+        Engine verification logic is shared directly with Vitest in <code>src/engine/selfTests.ts</code>,
+        plus a live browser Worker Communication round-trip check.
       </p>
       <p class="muted-note">
         Passing software verification confirms implementation invariants only; it does not prove
@@ -1274,7 +1937,7 @@ function renderInspector(forceRebuild = false): void {
     return;
   }
 
-  // 5. Results Library Inspector
+  // 5. Results Library Inspector or Reopened Saved Entry
   if (activeView === 'results') {
     const entry = selectedResultId
       ? resultsStore.getById(selectedResultId)
@@ -1290,12 +1953,27 @@ function renderInspector(forceRebuild = false): void {
     return;
   }
 
-  // 6. Active Experiment — Agent Selected
+  if (reopenedSavedEntry) {
+    renderCompletedResultInspector(reopenedSavedEntry);
+    return;
+  }
+
+  // 6. Active Experiment — Interaction Selected from Activity Feed
+  if (currentSelection?.kind === 'interaction' && currentSnapshot) {
+    els.inspectorKicker.textContent = 'Selected Interaction';
+    els.inspectorTitle.textContent = `Interaction #${currentSelection.event.globalStep}`;
+    els.inspectorBody.innerHTML = renderInteractionInspectorHTML(
+      currentSelection.event,
+      currentSnapshot.config,
+    );
+    return;
+  }
+
+  // 7. Active Experiment — Agent Selected
   if (currentSelection?.kind === 'agent' && currentSnapshot) {
-    const selectedId = currentSelection.id;
+    const selId = currentSelection.id;
     const agent =
-      currentSnapshot.agents.find((a) => a.id === selectedId) ??
-      currentSnapshot.agents[0];
+      currentSnapshot.agents.find((a) => a.id === selId) ?? currentSnapshot.agents[0];
     if (agent) {
       els.inspectorKicker.textContent = 'Selected Agent';
       els.inspectorTitle.textContent = `${agent.id} (${agent.role === 'sender' ? 'Sender' : 'Receiver'})`;
@@ -1305,14 +1983,14 @@ function renderInspector(forceRebuild = false): void {
         ?.addEventListener('change', (e) => {
           const val = (e.target as HTMLSelectElement).value;
           currentSelection = { kind: 'agent', id: val };
-          viewport.setSelection(currentSelection);
+          viewport.setSelection({ kind: 'agent', id: val });
           renderInspector(true);
         });
       return;
     }
   }
 
-  // 7. Active Experiment — Archive Rack Selected
+  // 8. Active Experiment — Archive Rack Selected
   if (currentSelection?.kind === 'archive' && currentSnapshot) {
     els.inspectorKicker.textContent = 'Selected Structure';
     els.inspectorTitle.textContent = 'Historical Archive';
@@ -1320,34 +1998,28 @@ function renderInspector(forceRebuild = false): void {
     return;
   }
 
-  // 8. Active Experiment — Completed Results
+  // 9. Active Experiment — Completed Results
   if (currentSnapshot && currentSnapshot.isComplete && !isSuiteRunning) {
     renderActiveCompletedInspector(currentSnapshot);
     return;
   }
 
-  // 9. Active Experiment — Running / Paused mid-run
+  // 10. Active Experiment — Running or Paused mid-run
   if (currentSnapshot && (currentSnapshot.globalStep > 0 || isPlaying || isSuiteRunning)) {
     renderRunningExperimentInspector(currentSnapshot);
     return;
   }
 
-  // 10. Active Experiment — Pre-execution (Configuration & Research Framing)
+  // 11. Active Experiment — Pre-execution
   renderPreRunExperimentInspector();
 }
 
 function renderPreRunExperimentInspector(): void {
   const p = activePreset;
-  const cfg = activeConfig;
   const isCustom = p.id === 'custom_lab';
-  const locked = cfg.mode === 'locked_experiment';
 
   els.inspectorKicker.textContent = p.code;
   els.inspectorTitle.textContent = p.title;
-
-  const conditionOptions = ALL_CONDITIONS.map(
-    (c) => `<option value="${c}" ${c === cfg.condition ? 'selected' : ''}>${CONDITION_LABELS[c]}</option>`,
-  ).join('');
 
   const suiteBlock = p.comparisonSuite
     ? `
@@ -1377,186 +2049,32 @@ function renderPreRunExperimentInspector(): void {
       <p class="inspector-copy">${p.expectedObservations}</p>
     </div>
 
-    <div class="inspector-subsection">
-      <div class="subsection-title">Basic configuration</div>
-      <div class="field-grid-2">
-        <div class="inspector-field">
-          <label class="field-label" for="insp-seed">Random seed</label>
-          <input id="insp-seed" type="number" class="ui-input mono" value="${cfg.seed}" />
-        </div>
-        <div class="inspector-field">
-          <label class="field-label" for="insp-gens">Generations</label>
-          <input id="insp-gens" type="number" class="ui-input mono" min="1" max="20" value="${cfg.generations}" />
-        </div>
-      </div>
-      <div class="inspector-field" style="margin-top:6px;">
-        <label class="field-label" for="insp-condition">Condition</label>
-        <select id="insp-condition" class="ui-select">${conditionOptions}</select>
-      </div>
-      <p class="muted-note">${CONDITION_DESCRIPTIONS[cfg.condition]}</p>
-    </div>
-
     ${suiteBlock}
 
-    <details class="inspector-collapse" ${isCustom ? 'open' : ''}>
-      <summary>Advanced configuration</summary>
-      <div class="collapse-body">
-        <div class="inspector-field">
-          <label class="field-label" for="insp-mode">Protocol mode</label>
-          <select id="insp-mode" class="ui-select">
-            <option value="sandbox" ${!locked ? 'selected' : ''}>Exploratory Sandbox (interventions allowed)</option>
-            <option value="locked_experiment" ${locked ? 'selected' : ''}>Locked Experiment (reproducible protocol)</option>
-          </select>
-        </div>
-
-        <div class="field-grid-2">
-          <div class="inspector-field">
-            <label class="field-label" for="insp-arch">Policy architecture</label>
-            <select id="insp-arch" class="ui-select">
-              <option value="tabular_q" ${cfg.agentArchitecture === 'tabular_q' ? 'selected' : ''}>Tabular Q-learning</option>
-              <option value="fixed_optimal_policy" ${cfg.agentArchitecture === 'fixed_optimal_policy' ? 'selected' : ''}>Fixed Optimal (+Ctrl)</option>
-            </select>
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-states">States |S|</label>
-            <input id="insp-states" type="number" class="ui-input mono" min="2" max="8" value="${cfg.numStates}" />
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-symbols">Symbols |M|</label>
-            <input id="insp-symbols" type="number" class="ui-input mono" min="2" max="8" value="${cfg.numSymbols}" />
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-senders">Senders</label>
-            <input id="insp-senders" type="number" class="ui-input mono" min="1" max="12" value="${cfg.numSenders}" />
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-receivers">Receivers</label>
-            <input id="insp-receivers" type="number" class="ui-input mono" min="1" max="12" value="${cfg.numReceivers}" />
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-train">Train steps/gen</label>
-            <input id="insp-train" type="number" class="ui-input mono" min="50" max="10000" step="50" value="${cfg.trainingStepsPerGen}" />
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-eval">Frozen eval steps</label>
-            <input id="insp-eval" type="number" class="ui-input mono" min="50" max="4000" step="50" value="${cfg.evaluationStepsPerGen}" />
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-arch-cap">Archive records</label>
-            <input id="insp-arch-cap" type="number" class="ui-input mono" min="10" max="4000" step="20" value="${cfg.archiveCapacity}" />
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-arch-exp">Archive exposure</label>
-            <input id="insp-arch-exp" type="number" class="ui-input mono" min="0" max="4000" step="20" value="${cfg.archiveExposureSteps}" />
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-del">Deletion fraction</label>
-            <input id="insp-del" type="number" class="ui-input mono" min="0" max="1" step="0.05" value="${cfg.archiveDeletionFraction}" />
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-lr">Learning rate α</label>
-            <input id="insp-lr" type="number" class="ui-input mono" min="0.01" max="1" step="0.02" value="${cfg.learningRate}" />
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-eps">Exploration ε</label>
-            <input id="insp-eps" type="number" class="ui-input mono" min="0" max="1" step="0.02" value="${cfg.explorationRate}" />
-          </div>
-        </div>
-
-        <div class="field-grid-2">
-          <div class="inspector-field">
-            <label class="field-label" for="insp-suite-trials">Suite trials/cond</label>
-            <input id="insp-suite-trials" type="number" class="ui-input mono" min="1" max="25" value="${p.comparisonSuite?.trialsPerCondition ?? 3}" />
-          </div>
-          <div class="inspector-field" style="justify-content:flex-end;">
-            <label class="check-row" for="insp-suite-paired">
-              <input id="insp-suite-paired" type="checkbox" checked />
-              Paired seeds
-            </label>
-          </div>
-        </div>
-
-        <div class="action-row">
-          <button type="button" class="btn-primary btn-sm" id="btn-insp-apply">Apply changes</button>
-          <button type="button" class="btn-secondary btn-sm" id="btn-insp-verify">Verify replay</button>
-        </div>
-        ${replayBanner.state !== 'idle' ? `<div class="inline-status ${replayBanner.state === 'ok' ? 'ok' : replayBanner.state === 'err' ? 'err' : ''}">${replayBanner.text}</div>` : ''}
-      </div>
-    </details>
+    <div class="inspector-subsection">
+      <div class="subsection-title">Configuration</div>
+      ${buildConfigurationFormHTML(activeConfig, isCustom, false)}
+    </div>
   `;
 
-  const readInspectorConfig = (): SimulationConfig => {
-    const valNum = (id: string, fallback: number) => {
-      const el = els.inspectorBody.querySelector<HTMLInputElement>(`#${id}`);
-      const n = el ? Number(el.value) : NaN;
-      return Number.isFinite(n) ? n : fallback;
-    };
-    const valStr = (id: string, fallback: string) =>
-      els.inspectorBody.querySelector<HTMLSelectElement>(`#${id}`)?.value ?? fallback;
-
-    const lr = valNum('insp-lr', cfg.learningRate);
-    return {
-      ...cfg,
-      seed: valNum('insp-seed', cfg.seed),
-      generations: valNum('insp-gens', cfg.generations),
-      condition: valStr('insp-condition', cfg.condition) as ExperimentalCondition,
-      mode: valStr('insp-mode', cfg.mode) as ExperimentMode,
-      agentArchitecture: valStr('insp-arch', cfg.agentArchitecture) as AgentArchitecture,
-      numStates: valNum('insp-states', cfg.numStates),
-      numSymbols: valNum('insp-symbols', cfg.numSymbols),
-      numSenders: valNum('insp-senders', cfg.numSenders),
-      numReceivers: valNum('insp-receivers', cfg.numReceivers),
-      trainingStepsPerGen: valNum('insp-train', cfg.trainingStepsPerGen),
-      evaluationStepsPerGen: valNum('insp-eval', cfg.evaluationStepsPerGen),
-      archiveCapacity: valNum('insp-arch-cap', cfg.archiveCapacity),
-      archiveExposureSteps: valNum('insp-arch-exp', cfg.archiveExposureSteps),
-      archiveDeletionFraction: valNum('insp-del', cfg.archiveDeletionFraction),
-      learningRate: lr,
-      archiveLearningRate: lr,
-      explorationRate: valNum('insp-eps', cfg.explorationRate),
-    };
-  };
-
-  // Auto-apply basic controls smoothly
-  ['insp-seed', 'insp-gens', 'insp-condition'].forEach((id) => {
-    els.inspectorBody.querySelector(`#${id}`)?.addEventListener('change', () => {
-      activeConfig = readInspectorConfig();
-      sendToWorker({ type: 'INIT', config: activeConfig });
-      renderInspector(true);
-    });
-  });
-
-  els.inspectorBody.querySelector('#btn-insp-apply')?.addEventListener('click', () => {
-    activeConfig = readInspectorConfig();
-    replayBanner = { state: 'idle', text: '' };
-    sendToWorker({ type: 'INIT', config: activeConfig });
-    renderInspector(true);
-  });
-
-  els.inspectorBody.querySelector('#btn-insp-verify')?.addEventListener('click', () => {
-    activeConfig = readInspectorConfig();
-    replayBanner = { state: 'running', text: 'Checking two independent replays…' };
-    renderInspector(true);
-    sendToWorker({ type: 'VERIFY_REPLAY', config: activeConfig });
-  });
-
-  els.inspectorBody.querySelector('#btn-insp-run-suite')?.addEventListener('click', () => {
-    activeConfig = readInspectorConfig();
-    const trials = Number(
-      els.inspectorBody.querySelector<HTMLInputElement>('#insp-suite-trials')?.value ??
-        p.comparisonSuite?.trialsPerCondition ??
-        3,
-    );
-    const paired =
-      els.inspectorBody.querySelector<HTMLInputElement>('#insp-suite-paired')?.checked ?? true;
-    startComparisonSuite(trials, paired);
-  });
+  bindConfigurationFormEvents();
 }
 
 function renderRunningExperimentInspector(snap: SimulationSnapshot): void {
   const locked = snap.config.mode === 'locked_experiment';
-  els.inspectorKicker.textContent = isSuiteRunning ? 'Locked Suite' : 'Live Execution';
+  els.inspectorKicker.textContent = isSuiteRunning
+    ? 'Locked Suite'
+    : isPlaying
+      ? 'Live Execution'
+      : 'Paused';
   els.inspectorTitle.textContent = activePreset.title;
+
+  const explanation =
+    snap.phase === 'archive_exposure'
+      ? 'Newly reset agents are observing historical archive records before live interaction begins.'
+      : snap.config.agentArchitecture === 'fixed_optimal_policy'
+        ? 'Fixed-policy positive control: sender and receiver are exchanging symbols using a predefined bijection.'
+        : 'Senders observe target states and transmit discrete symbols; receivers guess the state and both agents update Q-values from match (+1) or mismatch (0) outcomes.';
 
   els.inspectorBody.innerHTML = `
     <div class="prop-grid">
@@ -1564,15 +2082,17 @@ function renderRunningExperimentInspector(snap: SimulationSnapshot): void {
       <div class="prop-item"><span class="prop-k">Interactions</span><span class="prop-v mono" id="insp-live-progress">—</span></div>
       <div class="prop-item"><span class="prop-k">Coordination</span><span class="prop-v mono" id="insp-live-acc">—</span></div>
       <div class="prop-item"><span class="prop-k">Chance baseline</span><span class="prop-v mono" id="insp-live-chance">—</span></div>
-      <div class="prop-item prop-full"><span class="prop-k">Status</span><span class="prop-v" id="insp-live-status">—</span></div>
+      <div class="prop-item prop-full"><span class="prop-k">Lifecycle status</span><span class="prop-v" id="insp-live-status">—</span></div>
     </div>
 
+    <p class="inspector-copy">${explanation}</p>
+
     <div class="inspector-subsection">
-      <div class="subsection-title">Inspect in viewport</div>
-      <p class="muted-note">Click any sender, receiver, or the archive rack in the 3D workspace to inspect its live learned state.</p>
+      <div class="subsection-title">Inspect objects</div>
       <div class="action-row">
-        <button type="button" class="btn-secondary btn-sm" id="btn-quick-agent">Inspect Agent 0</button>
-        <button type="button" class="btn-secondary btn-sm" id="btn-quick-archive">Inspect Archive</button>
+        <button type="button" class="btn-secondary btn-sm" id="btn-quick-sender">Sender 0</button>
+        <button type="button" class="btn-secondary btn-sm" id="btn-quick-receiver">Receiver 0</button>
+        <button type="button" class="btn-secondary btn-sm" id="btn-quick-archive">Archive</button>
       </div>
     </div>
 
@@ -1582,46 +2102,69 @@ function renderRunningExperimentInspector(snap: SimulationSnapshot): void {
       <details class="inspector-collapse">
         <summary>Sandbox interventions</summary>
         <div class="collapse-body">
-          <p class="muted-note">Exploratory perturbations recorded in intervention history.</p>
+          <p class="muted-note">Exploratory perturbations logged to intervention history.</p>
           <button type="button" class="btn-secondary btn-sm full-width" id="btn-sb-del">Delete 25% of archive</button>
           <button type="button" class="btn-secondary btn-sm full-width" id="btn-sb-scr">Scramble archive symbols</button>
           <button type="button" class="btn-danger btn-sm full-width" id="btn-sb-turn">Force generation turnover</button>
         </div>
       </details>
     `
-        : ''
+        : '<p class="muted-note">Sandbox interventions are disabled in Locked Experiment mode.</p>'
     }
+
+    <details class="inspector-collapse" ${activePreset.id === 'custom_lab' && !isPlaying ? 'open' : ''}>
+      <summary>Configure &amp; restart</summary>
+      <div class="collapse-body">
+        ${buildConfigurationFormHTML(activeConfig, activePreset.id === 'custom_lab', true)}
+      </div>
+    </details>
   `;
 
-  els.inspectorBody.querySelector('#btn-quick-agent')?.addEventListener('click', () => {
-    const first = currentSnapshot?.agents[0];
-    if (!first) return;
-    currentSelection = { kind: 'agent', id: first.id };
-    viewport.setSelection(currentSelection);
+  els.inspectorBody.querySelector('#btn-quick-sender')?.addEventListener('click', () => {
+    const s = currentSnapshot?.agents.find((a) => a.role === 'sender');
+    if (!s) return;
+    currentSelection = { kind: 'agent', id: s.id };
+    viewport.setSelection({ kind: 'agent', id: s.id });
+    renderInspector(true);
+  });
+
+  els.inspectorBody.querySelector('#btn-quick-receiver')?.addEventListener('click', () => {
+    const r = currentSnapshot?.agents.find((a) => a.role === 'receiver');
+    if (!r) return;
+    currentSelection = { kind: 'agent', id: r.id };
+    viewport.setSelection({ kind: 'agent', id: r.id });
     renderInspector(true);
   });
 
   els.inspectorBody.querySelector('#btn-quick-archive')?.addEventListener('click', () => {
     currentSelection = { kind: 'archive' };
-    viewport.setSelection(currentSelection);
+    viewport.setSelection({ kind: 'archive' });
     renderInspector(true);
   });
 
   els.inspectorBody.querySelector('#btn-sb-del')?.addEventListener('click', () => {
     sendToWorker({ type: 'INTERVENE_DELETE_ARCHIVE', fraction: 0.25 });
+    pushActivity('Sandbox intervention: deleted 25% of archive.');
   });
   els.inspectorBody.querySelector('#btn-sb-scr')?.addEventListener('click', () => {
     sendToWorker({ type: 'INTERVENE_SCRAMBLE_ARCHIVE' });
+    pushActivity('Sandbox intervention: scrambled archive symbol associations.');
   });
   els.inspectorBody.querySelector('#btn-sb-turn')?.addEventListener('click', () => {
     sendToWorker({ type: 'INTERVENE_FORCE_TURNOVER' });
+    pushActivity('Sandbox intervention: forced immediate population turnover.');
   });
 
+  bindConfigurationFormEvents();
   updateLiveInspectorFields();
 }
 
 function renderActiveCompletedInspector(snap: SimulationSnapshot): void {
-  const interp = interpretCompletedRun(activePreset, snap.completedGenerations);
+  const interp = interpretCompletedRun(
+    activePreset,
+    snap.completedGenerations,
+    snap.config.agentArchitecture,
+  );
   const last = snap.completedGenerations[snap.completedGenerations.length - 1];
 
   els.inspectorKicker.textContent = 'Completed Experiment';
@@ -1668,17 +2211,10 @@ function renderActiveCompletedInspector(snap: SimulationSnapshot): void {
       </div>
     </div>
 
-    <details class="inspector-collapse">
-      <summary>Experimental configuration</summary>
+    <details class="inspector-collapse" ${activePreset.id === 'custom_lab' ? 'open' : ''}>
+      <summary>Modify configuration &amp; run again</summary>
       <div class="collapse-body">
-        <div class="prop-grid">
-          <div class="prop-item"><span class="prop-k">States / Sym</span><span class="prop-v mono">${snap.config.numStates} / ${snap.config.numSymbols}</span></div>
-          <div class="prop-item"><span class="prop-k">Senders / Recv</span><span class="prop-v mono">${snap.config.numSenders} / ${snap.config.numReceivers}</span></div>
-          <div class="prop-item"><span class="prop-k">Train / Eval</span><span class="prop-v mono">${snap.config.trainingStepsPerGen} / ${snap.config.evaluationStepsPerGen}</span></div>
-          <div class="prop-item"><span class="prop-k">α / ε</span><span class="prop-v mono">${snap.config.learningRate} / ${snap.config.explorationRate}</span></div>
-        </div>
-        <button type="button" class="btn-secondary btn-sm full-width" id="btn-done-verify">Verify deterministic replay</button>
-        ${replayBanner.state !== 'idle' ? `<div class="inline-status ${replayBanner.state === 'ok' ? 'ok' : replayBanner.state === 'err' ? 'err' : ''}">${replayBanner.text}</div>` : ''}
+        ${buildConfigurationFormHTML(activeConfig, activePreset.id === 'custom_lab', true)}
       </div>
     </details>
   `;
@@ -1689,14 +2225,11 @@ function renderActiveCompletedInspector(snap: SimulationSnapshot): void {
   els.inspectorBody.querySelector('#btn-done-csv')?.addEventListener('click', () => {
     sendToWorker({ type: 'REQUEST_EXPORT', format: 'csv' });
   });
-  els.inspectorBody.querySelector('#btn-done-verify')?.addEventListener('click', () => {
-    replayBanner = { state: 'running', text: 'Checking deterministic replay…' };
-    renderInspector(true);
-    sendToWorker({ type: 'VERIFY_REPLAY', config: snap.config });
-  });
   els.inspectorBody.querySelector('#btn-done-suite')?.addEventListener('click', () => {
     startComparisonSuite(activePreset.comparisonSuite?.trialsPerCondition ?? 3, true);
   });
+
+  bindConfigurationFormEvents();
 }
 
 function renderCompletedResultInspector(entry: SavedResultEntry): void {
@@ -1718,11 +2251,11 @@ function renderCompletedResultInspector(entry: SavedResultEntry): void {
         <div class="subsection-title">Statistical summary</div>
         <p class="inspector-copy">
           Reports sample Mean ± 1 SD across ${sr.suiteConfig.trialsPerCondition} independent trials per condition.
-          Use the CSV export for formal external hypothesis testing.
+          Use the CSV export for formal external statistical analysis.
         </p>
       </div>
       <div class="action-row">
-        <button type="button" class="btn-primary btn-sm" id="btn-saved-reopen">Reopen in workspace</button>
+        <button type="button" class="btn-primary btn-sm" id="btn-saved-reopen">View saved charts</button>
       </div>
       <div class="action-row">
         <button type="button" class="btn-secondary btn-sm" id="btn-saved-json">${icon('download', 13)} JSON</button>
@@ -1730,7 +2263,11 @@ function renderCompletedResultInspector(entry: SavedResultEntry): void {
       </div>
     `;
   } else {
-    const interp = interpretCompletedRun(preset, entry.generations);
+    const interp = interpretCompletedRun(
+      preset,
+      entry.generations,
+      entry.config.agentArchitecture,
+    );
     els.inspectorBody.innerHTML = `
       <div class="inspector-subsection">
         <div class="subsection-title">Summary findings</div>
@@ -1742,7 +2279,7 @@ function renderCompletedResultInspector(entry: SavedResultEntry): void {
         <p class="muted-note">${interp.limitations}</p>
       </div>
       <div class="action-row">
-        <button type="button" class="btn-primary btn-sm" id="btn-saved-reopen">Reopen configuration</button>
+        <button type="button" class="btn-primary btn-sm" id="btn-saved-reopen">Open saved metrics</button>
       </div>
       <div class="action-row">
         <button type="button" class="btn-secondary btn-sm" id="btn-saved-json">${icon('download', 13)} JSON</button>
@@ -1751,12 +2288,11 @@ function renderCompletedResultInspector(entry: SavedResultEntry): void {
     `;
   }
 
+  // Reopen ACTUALLY displays the saved entry's metrics/charts without wiping them
   els.inspectorBody.querySelector('#btn-saved-reopen')?.addEventListener('click', () => {
     activePreset = preset;
-    activeConfig = { ...entry.config };
-    currentSuiteResult = entry.suiteResult;
-    sendToWorker({ type: 'INIT', config: activeConfig });
-    setExperimentSubtab(entry.suiteResult ? 'results' : 'simulation');
+    reopenedSavedEntry = entry;
+    setExperimentSubtab('results');
     navigateToView('experiment');
   });
 
@@ -1781,8 +2317,16 @@ function renderCompletedResultInspector(entry: SavedResultEntry): void {
 function startComparisonSuite(trials: number, pairedSeeds: boolean): void {
   if (isSuiteRunning) return;
   isSuiteRunning = true;
+  lifecycleState = 'running';
   suiteProgressText = 'Starting paired multi-trial suite…';
-  const suiteCfg = buildPresetSuiteConfig(activePreset, activeConfig, trials, undefined, pairedSeeds);
+  pushActivity(`Started locked comparison suite (${trials} trials/condition).`);
+  const suiteCfg = buildPresetSuiteConfig(
+    activePreset,
+    activeConfig,
+    trials,
+    undefined,
+    pairedSeeds,
+  );
   renderInspector(true);
   sendToWorker({ type: 'RUN_SUITE', suiteConfig: suiteCfg });
 }
@@ -1796,7 +2340,7 @@ function updateTransportBar(): void {
   els.transportExpName.textContent = activePreset.title;
 
   if (!snap) {
-    els.transportExpSub.textContent = 'Initializing…';
+    els.transportExpSub.textContent = `State: ${lifecycleState}`;
     return;
   }
 
@@ -1821,17 +2365,26 @@ function updateTransportBar(): void {
   els.btnTransportPlay.disabled = isSuiteRunning;
   els.btnTransportStep.disabled = isSuiteRunning || snap.isComplete;
   els.btnTransportNextGen.disabled = isSuiteRunning || snap.isComplete;
+  els.btnTransportComplete.disabled = isSuiteRunning || snap.isComplete;
   els.btnTransportRestart.disabled = isSuiteRunning;
 
-  // Subbar live status pill
-  const statusClass = snap.isComplete ? 'complete' : isPlaying ? 'running' : '';
-  const statusLabel = snap.isComplete
-    ? 'Complete'
-    : isPlaying
-      ? snap.phase.replace('_', ' ')
-      : snap.globalStep === 0
-        ? 'Ready'
-        : 'Paused';
+  const statusClass =
+    lifecycleState === 'completed'
+      ? 'complete'
+      : lifecycleState === 'running'
+        ? 'running'
+        : '';
+  const statusLabel =
+    lifecycleState === 'error'
+      ? 'Error'
+      : lifecycleState === 'completed'
+        ? 'Completed'
+        : lifecycleState === 'running'
+          ? `Running · ${snap.phase.replace('_', ' ')}`
+          : lifecycleState === 'paused'
+            ? 'Paused'
+            : 'Ready';
+
   els.expSubbarMeta.innerHTML = `
     <span><span class="status-dot ${statusClass}"></span>${statusLabel}</span>
     <span class="mono">Gen ${Math.min(snap.generation + 1, snap.config.generations)}/${snap.config.generations}</span>
@@ -1839,25 +2392,87 @@ function updateTransportBar(): void {
 }
 
 // ==========================================================================
-// Worker Message Handling
+// Worker Error & Message Handling
 // ==========================================================================
+
+worker.onerror = (err) => {
+  workerConnectionState = 'error';
+  isPlaying = false;
+  isSuiteRunning = false;
+  isSelfTestsRunning = false;
+  showErrorBanner(err.message || 'Unhandled Web Worker exception.');
+};
+
+worker.onmessageerror = () => {
+  workerConnectionState = 'error';
+  showErrorBanner('Worker message deserialization failed.');
+};
 
 worker.onmessage = (event: MessageEvent<WorkerToMainMessage>) => {
   const msg = event.data;
+  lastWorkerMessageType = msg.type;
+  lastWorkerMessageAt = new Date().toTimeString().slice(0, 8);
+
   switch (msg.type) {
+    case 'WORKER_READY':
+      workerConnectionState = 'connected';
+      if (activeView === 'home') renderInspector(true);
+      renderDiagnosticsIfOpen();
+      break;
+
+    case 'PONG':
+      workerConnectionState = 'connected';
+      renderDiagnosticsIfOpen();
+      break;
+
     case 'SNAPSHOT': {
       isPlaying = msg.isPlaying;
+      lastActiveLoopId = msg.activeLoopId;
       currentSnapshot = msg.snapshot;
+
+      if (msg.snapshot.isComplete) {
+        lifecycleState = 'completed';
+      } else if (isPlaying) {
+        lifecycleState = 'running';
+      } else if (msg.snapshot.globalStep === 0) {
+        lifecycleState = 'ready';
+      } else {
+        lifecycleState = 'paused';
+      }
+
       viewport.applySnapshot(msg.snapshot);
       if (msg.visualEvents.length > 0) {
         viewport.enqueueVisualEvents(msg.visualEvents);
+        const lastEv = msg.visualEvents[msg.visualEvents.length - 1]!;
+        const speedMode = els.transportSpeed.value as SimulationSpeed;
+        if (speedMode === 'slow' || speedMode === 'normal' || msg.visualEvents.length === 1) {
+          pushActivity(
+            `${lastEv.phase === 'archive_exposure' ? 'Archive' : `Step ${lastEv.globalStep}`}: ${lastEv.senderId} saw S${lastEv.targetState} → sent ${getSymbolGlyph(lastEv.symbol)} → ${lastEv.receiverId} guessed S${lastEv.receiverGuess} (${lastEv.success ? 'Match +1' : 'Miss 0'})`,
+            lastEv,
+          );
+        } else {
+          // Aggregate cleanly at fast/max speed so the feed stays readable
+          const hits = msg.visualEvents.filter((e) => e.success).length;
+          pushActivity(
+            `Batch through step ${lastEv.globalStep} (sampled ${hits}/${msg.visualEvents.length} matches; latest: S${lastEv.targetState}→${getSymbolGlyph(lastEv.symbol)}→S${lastEv.receiverGuess})`,
+            lastEv,
+          );
+        }
+        updateViewportOverlays(msg.snapshot, lastEv);
+      } else {
+        updateViewportOverlays(msg.snapshot);
       }
 
-      // Automatically record completed single run into Results Library once
+      // Automatically persist completed single run into Results Library once
       if (msg.snapshot.isComplete && msg.snapshot.completedGenerations.length > 0) {
         const runKey = `${activePreset.id}:${msg.snapshot.config.seed}:${msg.snapshot.config.condition}:${msg.snapshot.globalStep}`;
         if (runKey !== lastSavedRunKey) {
           lastSavedRunKey = runKey;
+          const lastGen =
+            msg.snapshot.completedGenerations[msg.snapshot.completedGenerations.length - 1]!;
+          pushActivity(
+            `Experiment completed: frozen eval accuracy ${(lastGen.evalAccuracy * 100).toFixed(1)}% vs. ${(lastGen.chanceBaseline * 100).toFixed(1)}% chance (ablated ${(lastGen.ablatedAccuracy * 100).toFixed(1)}%).`,
+          );
           resultsStore.save({
             id: `run_${Date.now()}_${msg.snapshot.config.seed}`,
             experimentName: activePreset.title,
@@ -1883,12 +2498,16 @@ worker.onmessage = (event: MessageEvent<WorkerToMainMessage>) => {
         if (activeSubtab === 'genealogy') renderExperimentGenealogySubtab();
       }
       renderInspector(false);
+      renderDiagnosticsIfOpen();
       break;
     }
 
     case 'GENERATION_COMPLETED':
       inspectedGeneration = msg.metrics.generation;
       currentSnapshot = msg.snapshot;
+      pushActivity(
+        `Generation ${msg.metrics.generation} evaluated: accuracy ${(msg.metrics.evalAccuracy * 100).toFixed(1)}%, NMI ${msg.metrics.normalizedMutualInformation.toFixed(2)}, ablated ${(msg.metrics.ablatedAccuracy * 100).toFixed(1)}%.`,
+      );
       if (activeView === 'experiment' && activeSubtab === 'results') {
         renderExperimentResultsSubtab();
       }
@@ -1903,8 +2522,12 @@ worker.onmessage = (event: MessageEvent<WorkerToMainMessage>) => {
 
     case 'SUITE_COMPLETE':
       isSuiteRunning = false;
+      lifecycleState = currentSnapshot?.isComplete ? 'completed' : 'ready';
       currentSuiteResult = msg.result;
       suiteProgressText = '';
+      pushActivity(
+        `Completed locked suite: ${msg.result.trials.length} trials across ${msg.result.aggregates.length} conditions.`,
+      );
       resultsStore.save({
         id: `suite_${Date.now()}_${msg.result.suiteConfig.baseSeed}`,
         experimentName: `${activePreset.title} (Comparison Suite)`,
@@ -1946,13 +2569,22 @@ worker.onmessage = (event: MessageEvent<WorkerToMainMessage>) => {
       break;
     }
 
-    case 'SELF_TESTS_COMPLETE':
-      isSelfTestsRunning = false;
-      selfTestResults = msg.results;
-      if (activeView === 'selftests') renderSelfTestsView();
-      renderLeftNavigation();
-      renderInspector(true);
+    case 'SELF_TESTS_COMPLETE': {
+      for (const r of msg.results) {
+        const idx = selfTestResults.findIndex((x) => x.id === r.id);
+        if (idx >= 0) selfTestResults[idx] = r;
+      }
+      // Run the 12th live browser Worker Communication test right after engine tests finish
+      void runBrowserWorkerSelfTest().then((workerRes) => {
+        const wIdx = selfTestResults.findIndex((x) => x.id === workerRes.id);
+        if (wIdx >= 0) selfTestResults[wIdx] = workerRes;
+        isSelfTestsRunning = false;
+        if (activeView === 'selftests') renderSelfTestsView();
+        renderLeftNavigation();
+        renderInspector(true);
+      });
       break;
+    }
 
     case 'EXPORT_READY':
       triggerDownload(
@@ -1966,8 +2598,7 @@ worker.onmessage = (event: MessageEvent<WorkerToMainMessage>) => {
       isPlaying = false;
       isSuiteRunning = false;
       isSelfTestsRunning = false;
-      replayBanner = { state: 'err', text: `Engine error: ${msg.message}` };
-      updateTransportBar();
+      showErrorBanner(msg.message);
       renderInspector(true);
       break;
   }
@@ -2006,6 +2637,23 @@ els.settingLiveInspector.addEventListener('change', () => {
   showLiveInspectorUpdates = els.settingLiveInspector.checked;
 });
 
+els.btnOpenDiagnostics.addEventListener('click', () => {
+  els.settingsPopover.hidden = true;
+  els.btnTopSettings.setAttribute('aria-expanded', 'false');
+  els.diagnosticsModal.hidden = false;
+  renderDiagnosticsIfOpen();
+});
+
+els.btnCloseDiagnostics.addEventListener('click', () => {
+  els.diagnosticsModal.hidden = true;
+});
+
+els.diagnosticsModal.addEventListener('click', (e) => {
+  if (e.target === els.diagnosticsModal) {
+    els.diagnosticsModal.hidden = true;
+  }
+});
+
 els.btnResetLayout.addEventListener('click', () => {
   layout.reset();
   els.settingsPopover.hidden = true;
@@ -2016,11 +2664,34 @@ els.btnClearResults.addEventListener('click', () => {
   resultsStore.clear();
   selectedResultId = null;
   compareResultIds = [];
+  reopenedSavedEntry = null;
   renderLeftNavigation();
   if (activeView === 'results') renderResultsLibraryView();
   renderInspector(true);
   els.settingsPopover.hidden = true;
   els.btnTopSettings.setAttribute('aria-expanded', 'false');
+});
+
+// Error Recovery Banner Actions
+els.btnErrorRecover.addEventListener('click', () => {
+  clearErrorBanner();
+  initializeExperimentConfig(activeConfig, true);
+  renderInspector(true);
+  updateTransportBar();
+});
+
+els.btnErrorDismiss.addEventListener('click', () => {
+  clearErrorBanner();
+});
+
+// Activity Feed Toggle
+els.btnToggleActivity.addEventListener('click', () => {
+  activityFeedOpen = !activityFeedOpen;
+  els.activityFeedBody.hidden = !activityFeedOpen;
+  els.btnToggleActivity.setAttribute('aria-expanded', String(activityFeedOpen));
+  els.activityCaret.textContent = activityFeedOpen ? 'Hide' : 'Show';
+  renderActivityFeed();
+  requestAnimationFrame(() => viewport.resize());
 });
 
 els.btnClearSelection.addEventListener('click', () => {
@@ -2050,24 +2721,26 @@ els.btnVpFullscreen.addEventListener('click', () => {
 // Bottom Transport Controls (Single consistent location)
 els.btnTransportPlay.addEventListener('click', () => {
   if (isSuiteRunning) return;
+  if (lifecycleState === 'error') {
+    clearErrorBanner();
+    initializeExperimentConfig(activeConfig, true);
+  }
   if (isPlaying) {
     sendToWorker({ type: 'PAUSE' });
   } else {
     if (currentSnapshot?.isComplete) {
-      sendToWorker({ type: 'INIT', config: activeConfig });
+      initializeExperimentConfig(activeConfig, true);
     }
-    const speed = Number(els.transportSpeed.value) as SimulationSpeed;
+    const speed = els.transportSpeed.value as SimulationSpeed;
     sendToWorker({ type: 'PLAY', speed });
   }
 });
 
 els.btnTransportRestart.addEventListener('click', () => {
   if (isSuiteRunning) return;
-  currentSelection = null;
-  inspectedGeneration = null;
-  viewport.setSelection(null);
-  sendToWorker({ type: 'INIT', config: activeConfig });
+  initializeExperimentConfig(activeConfig, true);
   renderInspector(true);
+  updateTransportBar();
 });
 
 els.btnTransportStep.addEventListener('click', () => {
@@ -2080,21 +2753,34 @@ els.btnTransportNextGen.addEventListener('click', () => {
   sendToWorker({ type: 'RUN_GENERATION' });
 });
 
+els.btnTransportComplete.addEventListener('click', () => {
+  if (isSuiteRunning) return;
+  sendToWorker({ type: 'RUN_TO_COMPLETION' });
+});
+
 els.transportSpeed.addEventListener('change', () => {
-  const speed = Number(els.transportSpeed.value) as SimulationSpeed;
+  const speed = els.transportSpeed.value as SimulationSpeed;
   sendToWorker({ type: 'SET_SPEED', speed });
 });
 
-// Global Keyboard Shortcuts (Space: Play/Pause, Escape: Close menus / clear selection)
+// Global Keyboard Shortcuts (Space: Play/Pause, Escape: Close modals/menus or deselect)
 window.addEventListener('keydown', (e) => {
   const tag = (document.activeElement?.tagName ?? '').toLowerCase();
   const inForm = tag === 'input' || tag === 'textarea' || tag === 'select' || tag === 'button';
 
-  if (e.code === 'Space' && !inForm && activeView === 'experiment' && !isSuiteRunning) {
+  if (
+    e.code === 'Space' &&
+    !inForm &&
+    activeView === 'experiment' &&
+    !reopenedSavedEntry &&
+    !isSuiteRunning
+  ) {
     e.preventDefault();
     els.btnTransportPlay.click();
   } else if (e.key === 'Escape') {
-    if (!els.settingsPopover.hidden) {
+    if (!els.diagnosticsModal.hidden) {
+      els.diagnosticsModal.hidden = true;
+    } else if (!els.settingsPopover.hidden) {
       els.settingsPopover.hidden = true;
       els.btnTopSettings.setAttribute('aria-expanded', 'false');
     } else if (currentSelection !== null) {
@@ -2112,6 +2798,7 @@ window.addEventListener('resize', () => {
   redrawVisibleCharts();
 });
 
-// Initial boot: open directly to useful Welcome / Home experience
-sendToWorker({ type: 'INIT', config: activeConfig });
+// Initial boot: initialize default preset in worker & open clean Home onboarding view
+els.transportSpeed.value = activePreset.defaultSpeed;
+initializeExperimentConfig(activeConfig, true);
 navigateToView('home');

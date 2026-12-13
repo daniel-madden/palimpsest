@@ -176,18 +176,47 @@ export interface InteractionObservation {
 }
 
 /**
+ * Explicit application & simulation lifecycle states.
+ */
+export type SimulationLifecycleState =
+  | 'uninitialized'
+  | 'initializing'
+  | 'ready'
+  | 'running'
+  | 'paused'
+  | 'completed'
+  | 'error'
+  | 'disposed';
+
+/**
+ * Validation result for user-entered simulation parameters.
+ */
+export interface ConfigValidationResult {
+  readonly valid: boolean;
+  readonly errors: Record<string, string>;
+  readonly sanitized: SimulationConfig;
+}
+
+/**
  * Compact visual event emitted to the UI/Three.js renderer (read-only).
  */
 export interface SignalVisualEvent {
   readonly globalStep: number;
   readonly generation: number;
+  readonly generationStep: number;
   readonly phase: SimulationPhase;
+  readonly senderId: string;
+  readonly receiverId: string;
   readonly senderIndex: number;
   readonly receiverIndex: number;
   readonly targetState: number;
   readonly symbol: number;
+  readonly deliveredSymbol: number;
   readonly receiverGuess: number;
+  readonly reward: number;
   readonly success: boolean;
+  readonly ablated: boolean;
+  readonly learningUpdated: boolean;
 }
 
 /**
@@ -205,6 +234,11 @@ export interface AgentSnapshot {
   readonly interactionCount: number;
   readonly archiveUpdates: number;
   readonly recentAccuracy: number;
+  readonly lastObservedState: number | null;
+  readonly lastTransmittedSymbol: number | null;
+  readonly lastReceivedSymbol: number | null;
+  readonly lastChosenState: number | null;
+  readonly lastReward: number | null;
 }
 
 /**
@@ -331,6 +365,7 @@ export interface SimulationSnapshot {
   readonly completedGenerations: GenerationMetrics[];
   readonly genealogy: GenealogyNode[];
   readonly interventions: InterventionRecord[];
+  readonly recentInteractions: SignalVisualEvent[];
   readonly rawObservationCount: number;
 }
 

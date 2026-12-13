@@ -31,6 +31,7 @@ import {
   SOFTWARE_VERSION,
   type ArchiveBundle,
   type ArchiveRecord,
+  type ConfigValidationResult,
   type ExperimentSuiteConfig,
   type ExperimentSuiteResult,
   type ExperimentTrialResult,
@@ -50,12 +51,58 @@ export interface StepResult {
   readonly isComplete: boolean;
 }
 
+export const CONFIG_BOUNDS = {
+  numStates: { min: 2, max: 8, integer: true },
+  numSymbols: { min: 2, max: 8, integer: true },
+  numSenders: { min: 1, max: 12, integer: true },
+  numReceivers: { min: 1, max: 12, integer: true },
+  generations: { min: 1, max: 20, integer: true },
+  trainingStepsPerGen: { min: 20, max: 10000, integer: true },
+  evaluationStepsPerGen: { min: 20, max: 4000, integer: true },
+  archiveCapacity: { min: 10, max: 4000, integer: true },
+  archiveExposureSteps: { min: 0, max: 4000, integer: true },
+  archiveDeletionFraction: { min: 0, max: 1, integer: false },
+  learningRate: { min: 0.005, max: 1.0, integer: false },
+  archiveLearningRate: { min: 0.005, max: 1.0, integer: false },
+  explorationRate: { min: 0, max: 1.0, integer: false },
+  initialQValue: { min: 0, max: 1.0, integer: false },
+} as const;
+
+/**
+ * Validate user-entered simulation parameters against documented engine bounds.
+ * Returns per-field error messages instead of silently discarding invalid input.
+ */
+export function validateConfig(raw: SimulationConfig): ConfigValidationResult {
+  const errors: Record<string, string> = {};
+
+  if (!Number.isFinite(raw.seed) || !Number.isInteger(raw.seed) || raw.seed < 1) {
+    errors.seed = 'Random seed must be a positive integer (e.g., 1988).';
+  }
+
+  for (const [key, spec] of Object.entries(CONFIG_BOUNDS)) {
+    const val = raw[key as keyof typeof CONFIG_BOUNDS];
+    if (typeof val !== 'number' || !Number.isFinite(val)) {
+      errors[key] = `Must be a valid number between ${spec.min} and ${spec.max}.`;
+    } else if (spec.integer && !Number.isInteger(val)) {
+      errors[key] = `Must be a whole integer between ${spec.min} and ${spec.max}.`;
+    } else if (val < spec.min || val > spec.max) {
+      errors[key] = `Must be between ${spec.min} and ${spec.max}.`;
+    }
+  }
+
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+    sanitized: sanitizeConfig(raw),
+  };
+}
+
 /**
  * Validate and sanitize a SimulationConfig so parameters stay within safe bounds.
  */
 export function sanitizeConfig(raw: SimulationConfig): SimulationConfig {
   const clampInt = (v: number, min: number, max: number) =>
-    Math.min(max, Math.max(min, Math.round(v)));
+    Math.min(max, Math.max(min, Math.round(Number.isFinite(v) ? v : min)));
   const clampFloat = (v: number, min: number, max: number) =>
     Math.min(max, Math.max(min, Number.isFinite(v) ? v : min));
 
@@ -212,8 +259,10 @@ export class PalimpsestSimulation {
   private currentTrainingRewards: number[] = [];
   private currentArchiveBuffer: ArchiveRecord[] = [];
   private liveLearningCurve: LearningCurvePoint[] = [];
+  private recentInteractions: SignalVisualEvent[] = [];
   private rollingWindowSum = 0;
   private readonly liveRollingWindow = 40;
+  private readonly maxRecentInteractions = 24;
 
   constructor(rawConfig: SimulationConfig) {
     this.config = sanitizeConfig(rawConfig);
@@ -526,8 +575,16 @@ export class PalimpsestSimulation {
       completedGenerations: this.observer.getCompletedGenerations(),
       genealogy: this.observer.getGenealogy(),
       interventions: this.observer.getInterventions(),
+      recentInteractions: this.recentInteractions.slice(),
       rawObservationCount: this.observer.getRawObservations().length,
     };
+  }
+
+  private pushRecentInteraction(ev: SignalVisualEvent): void {
+    this.recentInteractions.push(ev);
+    if (this.recentInteractions.length > this.maxRecentInteractions) {
+      this.recentInteractions.shift();
+    }
   }
 
   /**
@@ -607,14 +664,22 @@ export class PalimpsestSimulation {
     const visualEvent: SignalVisualEvent = {
       globalStep: this.globalStep,
       generation: this.generation,
+      generationStep: this.generationStep,
       phase: 'archive_exposure',
+      senderId: sender.id,
+      receiverId: receiver.id,
       senderIndex: senderIdx,
       receiverIndex: receiverIdx,
       targetState: record.state,
       symbol: record.symbol,
+      deliveredSymbol: record.symbol,
       receiverGuess: record.receiverAction,
+      reward: record.reward,
       success: record.reward === 1,
+      ablated: false,
+      learningUpdated: this.config.agentArchitecture !== 'fixed_optimal_policy',
     };
+    this.pushRecentInteraction(visualEvent);
 
     if (this.archiveExposureIndex >= archive.exposureStepBudget) {
       this.phase = 'training';
@@ -711,17 +776,26 @@ export class PalimpsestSimulation {
       ablated: false,
     });
 
-    return {
+    const visualEvent: SignalVisualEvent = {
       globalStep: this.globalStep,
       generation: this.generation,
+      generationStep: this.generationStep,
       phase: 'training',
+      senderId: sender.id,
+      receiverId: receiver.id,
       senderIndex: senderIdx,
       receiverIndex: receiverIdx,
       targetState,
       symbol: transmittedSymbol,
+      deliveredSymbol: transmittedSymbol,
       receiverGuess,
+      reward,
       success: reward === 1,
+      ablated: false,
+      learningUpdated: this.config.agentArchitecture !== 'fixed_optimal_policy',
     };
+    this.pushRecentInteraction(visualEvent);
+    return visualEvent;
   }
 
   private finishCurrentGeneration(): GenerationMetrics {

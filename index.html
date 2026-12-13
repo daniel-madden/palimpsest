@@ -76,6 +76,9 @@
               <input type="checkbox" id="setting-live-inspector" checked />
             </label>
             <div class="popover-divider"></div>
+            <button type="button" class="btn-secondary full-width" id="btn-open-diagnostics">
+              Developer diagnostics
+            </button>
             <button type="button" class="btn-secondary full-width" id="btn-reset-layout">
               Reset panel widths &amp; layout
             </button>
@@ -85,6 +88,17 @@
           </div>
         </div>
       </header>
+
+      <!-- Developer Diagnostics Modal (collapsed/accessible through Settings) -->
+      <div id="diagnostics-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Developer diagnostics" hidden>
+        <div class="modal-card">
+          <div class="popover-head">
+            <span>Developer Diagnostics</span>
+            <button type="button" class="icon-btn small" id="btn-close-diagnostics" aria-label="Close developer diagnostics"></button>
+          </div>
+          <div class="modal-body" id="diagnostics-body"></div>
+        </div>
+      </div>
 
       <!-- Mobile drawer backdrop -->
       <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
@@ -104,6 +118,22 @@
 
       <!-- Central Workspace (Single active view) -->
       <main class="center-workspace" id="center-workspace">
+        <!-- Global Recoverable Error Banner -->
+        <div id="error-banner" class="error-banner" role="alert" hidden>
+          <div class="error-banner-text">
+            <strong>Simulation error</strong>
+            <span id="error-banner-msg"></span>
+          </div>
+          <div class="error-banner-actions">
+            <button type="button" class="btn-secondary btn-sm" id="btn-error-recover">
+              Restart experiment
+            </button>
+            <button type="button" class="btn-ghost btn-sm" id="btn-error-dismiss">
+              Dismiss
+            </button>
+          </div>
+        </div>
+
         <!-- 1. Home & Onboarding -->
         <section id="view-home" class="workspace-view" aria-label="Welcome and onboarding"></section>
 
@@ -130,13 +160,18 @@
             <div class="experiment-subbar-meta" id="experiment-subbar-meta"></div>
           </div>
 
+          <!-- Saved Result Viewing Banner (when inspecting a reopened saved run) -->
+          <div id="saved-banner" class="saved-banner" hidden></div>
+
           <!-- Non-intrusive Guided Demo Strip -->
           <div id="demo-banner" class="demo-banner" hidden></div>
 
-          <!-- Subtab: Simulation (Three.js primary viewport) -->
+          <!-- Subtab: Simulation (Three.js primary viewport + collapsible activity feed) -->
           <div id="subpanel-simulation" class="exp-subpanel active" role="tabpanel">
             <div class="viewport-stage" id="viewport-stage">
               <div id="viewport-host" class="viewport-canvas-host"></div>
+
+              <div class="viewport-legend-top" id="viewport-legend-top"></div>
 
               <div class="viewport-toolbar">
                 <button type="button" class="viewport-pill" id="btn-vp-reset" title="Reset camera angle">
@@ -147,15 +182,34 @@
                 </button>
               </div>
 
-              <div class="viewport-caption" id="viewport-caption">
-                Click any agent or the archive rack to inspect · Drag to orbit · Scroll to zoom
+              <div class="viewport-interaction-pill" id="viewport-interaction-pill" aria-live="polite">
+                Ready — press Play or Step to observe an interaction
+              </div>
+            </div>
+
+            <!-- Collapsible Live Activity Feed -->
+            <div class="activity-drawer" id="activity-drawer">
+              <button
+                type="button"
+                class="activity-drawer-toggle"
+                id="btn-toggle-activity"
+                aria-expanded="false"
+                aria-controls="activity-feed-body"
+              >
+                <span class="activity-toggle-label">Activity Feed</span>
+                <span class="activity-toggle-latest" id="activity-latest-preview">Experiment initialized</span>
+                <span class="activity-toggle-caret" id="activity-caret">Show</span>
+              </button>
+              <div class="activity-feed-body" id="activity-feed-body" hidden>
+                <ul class="activity-feed-list" id="activity-feed-list"></ul>
               </div>
             </div>
           </div>
 
-          <!-- Subtab: Results (Charts + proportionate findings + optional paired suite) -->
+          <!-- Subtab: Results (Charts + proportionate findings + ablation callout + optional paired suite) -->
           <div id="subpanel-results" class="exp-subpanel scrollable-panel" role="tabpanel" hidden>
             <div id="exp-results-summary" class="results-summary-strip"></div>
+            <div id="exp-ablation-callout" class="surface-block" hidden></div>
             <div class="charts-stack">
               <div class="surface-block">
                 <div class="block-head">Learning trajectory &amp; frozen evaluations</div>
@@ -263,15 +317,24 @@
               class="icon-btn"
               id="btn-transport-step"
               aria-label="Step one interaction"
-              title="Single step"
+              title="Advance 1 interaction"
             ></button>
             <button
               type="button"
               class="icon-btn"
               id="btn-transport-nextgen"
               aria-label="Complete current generation"
-              title="Advance to end of generation"
+              title="Complete current generation"
             ></button>
+            <button
+              type="button"
+              class="btn-ghost btn-sm transport-complete-btn"
+              id="btn-transport-complete"
+              aria-label="Run experiment to completion"
+              title="Run all remaining interactions immediately"
+            >
+              Finish
+            </button>
           </div>
           <div class="transport-progress-row">
             <span class="progress-count mono" id="transport-step-curr">0</span>
@@ -286,17 +349,17 @@
             >
               <div class="progress-fill" id="transport-progress-fill"></div>
             </div>
-            <span class="progress-count mono" id="transport-step-total">900</span>
+            <span class="progress-count mono" id="transport-step-total">400</span>
           </div>
         </div>
 
         <div class="transport-right">
           <label for="transport-speed" class="transport-speed-label">Speed</label>
           <select id="transport-speed" class="ui-select speed-select" aria-label="Playback speed">
-            <option value="1">1×</option>
-            <option value="10" selected>10×</option>
-            <option value="50">50×</option>
-            <option value="200">Max</option>
+            <option value="slow">Slow</option>
+            <option value="normal" selected>Normal</option>
+            <option value="fast">Fast</option>
+            <option value="max">Max</option>
           </select>
         </div>
       </footer>

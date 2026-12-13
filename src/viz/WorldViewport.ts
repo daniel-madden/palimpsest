@@ -50,9 +50,21 @@ export type ViewportSelection =
   | { kind: 'archive' }
   | null;
 
+export interface ViewportDiagnostics {
+  readonly rendererStatus: 'webgl_active' | 'fallback_no_webgl' | 'zero_size_waiting' | 'disposed';
+  readonly renderedAgentCount: number;
+  readonly renderedSenderCount: number;
+  readonly renderedReceiverCount: number;
+  readonly renderedStateCount: number;
+  readonly canvasWidth: number;
+  readonly canvasHeight: number;
+  readonly activeSignalCount: number;
+}
+
 export class WorldViewport {
   private readonly container: HTMLElement;
   private renderer: THREE.WebGLRenderer | null = null;
+  private rendererStatus: ViewportDiagnostics['rendererStatus'] = 'zero_size_waiting';
   private scene: THREE.Scene;
   private camera: THREE.OrthographicCamera;
 
@@ -77,6 +89,8 @@ export class WorldViewport {
   private currentArchiveKey = '';
   private selection: ViewportSelection = null;
   private animationsEnabled = true;
+  private lastCanvasWidth = 0;
+  private lastCanvasHeight = 0;
 
   // Isometric camera orbit/zoom state
   private azimuth = Math.PI / 4;
@@ -93,11 +107,12 @@ export class WorldViewport {
   private rafId: number | null = null;
   private lastFrameTime = 0;
   private resizeObserver: ResizeObserver | null = null;
+  private intersectionObserver: IntersectionObserver | null = null;
   private readonly onSelect: (selection: ViewportSelection) => void;
 
   // Shared lightweight geometries
-  private readonly signalGeo = new THREE.OctahedronGeometry(0.24, 0);
-  private readonly ringGeo = new THREE.RingGeometry(0.42, 0.56, 20);
+  private readonly signalGeo = new THREE.OctahedronGeometry(0.3, 0);
+  private readonly ringGeo = new THREE.RingGeometry(0.42, 0.58, 24);
 
   constructor(container: HTMLElement, onSelect: (selection: ViewportSelection) => void) {
     this.container = container;
@@ -106,7 +121,9 @@ export class WorldViewport {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#181a1c');
 
-    const aspect = Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight);
+    const initW = container.clientWidth;
+    const initH = container.clientHeight;
+    const aspect = Math.max(1, initW) / Math.max(1, initH);
     this.camera = new THREE.OrthographicCamera(
       (-this.frustumSize * aspect) / 2,
       (this.frustumSize * aspect) / 2,
@@ -123,16 +140,17 @@ export class WorldViewport {
         powerPreference: 'low-power',
       });
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      this.renderer.setSize(
-        Math.max(1, container.clientWidth),
-        Math.max(1, container.clientHeight),
-      );
+      this.renderer.setSize(Math.max(1, initW), Math.max(1, initH));
+      this.lastCanvasWidth = initW;
+      this.lastCanvasHeight = initH;
+      this.rendererStatus = initW > 0 && initH > 0 ? 'webgl_active' : 'zero_size_waiting';
       this.renderer.domElement.style.display = 'block';
       this.renderer.domElement.style.width = '100%';
       this.renderer.domElement.style.height = '100%';
       this.renderer.domElement.setAttribute('aria-label', 'Isometric simulation laboratory stage');
       container.appendChild(this.renderer.domElement);
     } catch {
+      this.rendererStatus = 'fallback_no_webgl';
       const fallback = document.createElement('div');
       fallback.className = 'viewport-fallback';
       fallback.textContent =
@@ -149,9 +167,30 @@ export class WorldViewport {
     this.bindInteractions();
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(container);
+    if (typeof IntersectionObserver !== 'undefined') {
+      this.intersectionObserver = new IntersectionObserver((entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          this.handleResize();
+        }
+      });
+      this.intersectionObserver.observe(container);
+    }
 
     this.lastFrameTime = performance.now();
     this.animate(this.lastFrameTime);
+  }
+
+  public getDiagnostics(): ViewportDiagnostics {
+    return {
+      rendererStatus: this.rendererStatus,
+      renderedAgentCount: this.agentNodes.size,
+      renderedSenderCount: this.senderPositions.length,
+      renderedReceiverCount: this.receiverPositions.length,
+      renderedStateCount: this.stateNodes.length,
+      canvasWidth: this.lastCanvasWidth,
+      canvasHeight: this.lastCanvasHeight,
+      activeSignalCount: this.activeSignals.length,
+    };
   }
 
   public setAnimationsEnabled(enabled: boolean): void {
@@ -184,6 +223,15 @@ export class WorldViewport {
   public applySnapshot(snapshot: SimulationSnapshot): void {
     if (!this.renderer) return;
 
+    if (
+      this.container.clientWidth > 0 &&
+      this.container.clientHeight > 0 &&
+      (this.lastCanvasWidth !== this.container.clientWidth ||
+        this.lastCanvasHeight !== this.container.clientHeight)
+    ) {
+      this.handleResize();
+    }
+
     const layoutKey = `${snapshot.config.numStates}:${snapshot.config.numSenders}:${snapshot.config.numReceivers}`;
     if (layoutKey !== this.currentLayoutKey) {
       this.currentLayoutKey = layoutKey;
@@ -203,13 +251,13 @@ export class WorldViewport {
       node.hitMesh.userData.agentId = a.id;
 
       // Vertical bar reflects recent accuracy (0..1)
-      const h = Math.max(0.08, a.recentAccuracy * 1.35);
+      const h = Math.max(0.12, a.recentAccuracy * 1.35);
       node.barMesh.scale.y = h;
       node.barMesh.position.y = 0.72 + h * 0.5;
       const barMat = node.barMesh.material as THREE.MeshBasicMaterial;
       barMat.color.set(
         a.recentAccuracy >= 0.7
-          ? LAB_COLORS.teal
+          ? LAB_COLORS.sage
           : a.recentAccuracy >= 0.4
             ? LAB_COLORS.amber
             : LAB_COLORS.inkMuted,
@@ -225,6 +273,7 @@ export class WorldViewport {
     }
 
     this.updateSelectionBracket();
+    this.renderer.render(this.scene, this.camera);
   }
 
   /**
@@ -246,27 +295,49 @@ export class WorldViewport {
 
       if (ev.phase === 'archive_exposure') {
         // Archive -> Sender and Archive -> Receiver reading pulses
-        this.spawnSignalArc(archiveOrigin, senderPos.clone().add(new THREE.Vector3(0, 0.7, 0)), color, ev.success, 0.55);
-        this.spawnSignalArc(archiveOrigin, receiverPos.clone().add(new THREE.Vector3(0, 0.7, 0)), color, ev.success, 0.55);
+        this.spawnSignalArc(
+          archiveOrigin,
+          senderPos.clone().add(new THREE.Vector3(0, 0.75, 0)),
+          color,
+          ev.success,
+          0.55,
+        );
+        this.spawnSignalArc(
+          archiveOrigin,
+          receiverPos.clone().add(new THREE.Vector3(0, 0.75, 0)),
+          color,
+          ev.success,
+          0.55,
+        );
       } else {
-        // Highlight observed target state subtly
+        // Step 1: Sender observes Target State (halo pulse + observation arc from State -> Sender)
         if (statePos && this.stateHaloMeshes[ev.targetState]) {
-          this.spawnPulseRing(statePos.clone().setY(0.06), getDiscreteColor(ev.targetState), 0.55);
+          const stateColor = getDiscreteColor(ev.targetState);
+          this.spawnPulseRing(statePos.clone().setY(0.08), stateColor, 0.7);
+          this.spawnSignalArc(
+            statePos.clone().add(new THREE.Vector3(0.3, 0.7, 0)),
+            senderPos.clone().add(new THREE.Vector3(-0.3, 0.75, 0)),
+            stateColor,
+            true,
+            0.32,
+          );
         }
-        // Sender -> Receiver across isolated channel
-        const start = senderPos.clone().add(new THREE.Vector3(0.2, 0.9, 0));
-        const end = receiverPos.clone().add(new THREE.Vector3(-0.2, 0.9, 0));
-        this.spawnSignalArc(start, end, color, ev.success, 0.6);
+        // Step 2-3: Sender transmits discrete symbol across isolated channel to Receiver
+        const start = senderPos.clone().add(new THREE.Vector3(0.25, 0.9, 0));
+        const end = receiverPos.clone().add(new THREE.Vector3(-0.25, 0.9, 0));
+        this.spawnSignalArc(start, end, color, ev.success, 0.68);
       }
     }
   }
 
   public dispose(): void {
+    this.rendererStatus = 'disposed';
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
     this.resizeObserver?.disconnect();
+    this.intersectionObserver?.disconnect();
     this.clearTransientSignals();
     this.renderer?.dispose();
     if (this.renderer?.domElement.parentNode === this.container) {
@@ -755,16 +826,24 @@ export class WorldViewport {
 
   private handleResize(): void {
     if (!this.renderer) return;
-    const width = Math.max(1, this.container.clientWidth);
-    const height = Math.max(1, this.container.clientHeight);
-    const aspect = width / height;
+    const width = this.container.clientWidth;
+    const height = this.container.clientHeight;
+    if (width <= 0 || height <= 0) {
+      this.rendererStatus = 'zero_size_waiting';
+      return;
+    }
+    this.lastCanvasWidth = width;
+    this.lastCanvasHeight = height;
+    this.rendererStatus = 'webgl_active';
 
+    const aspect = width / height;
     this.camera.left = (-this.frustumSize * aspect) / 2;
     this.camera.right = (this.frustumSize * aspect) / 2;
     this.camera.top = this.frustumSize / 2;
     this.camera.bottom = -this.frustumSize / 2;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
+    this.renderer.render(this.scene, this.camera);
   }
 
   private getPickableObjects(): THREE.Object3D[] {

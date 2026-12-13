@@ -28,6 +28,9 @@ export class SenderAgent {
   private interactionCount = 0;
   private archiveUpdates = 0;
   private readonly recentRewards: number[] = [];
+  private lastObservedState: number | null = null;
+  private lastTransmittedSymbol: number | null = null;
+  private lastReward: number | null = null;
 
   constructor(params: {
     id: string;
@@ -92,6 +95,9 @@ export class SenderAgent {
    */
   public update(targetState: number, symbol: number, reward: number, learningRate: number): void {
     this.interactionCount += 1;
+    this.lastObservedState = targetState;
+    this.lastTransmittedSymbol = symbol;
+    this.lastReward = reward;
     this.recordRecent(reward);
     if (this.architecture === 'fixed_optimal_policy') {
       return;
@@ -155,6 +161,11 @@ export class SenderAgent {
       interactionCount: this.interactionCount,
       archiveUpdates: this.archiveUpdates,
       recentAccuracy,
+      lastObservedState: this.lastObservedState,
+      lastTransmittedSymbol: this.lastTransmittedSymbol,
+      lastReceivedSymbol: null,
+      lastChosenState: null,
+      lastReward: this.lastReward,
     };
   }
 
@@ -179,6 +190,9 @@ export class ReceiverAgent {
   private interactionCount = 0;
   private archiveUpdates = 0;
   private readonly recentRewards: number[] = [];
+  private lastReceivedSymbol: number | null = null;
+  private lastChosenState: number | null = null;
+  private lastReward: number | null = null;
 
   constructor(params: {
     id: string;
@@ -247,6 +261,9 @@ export class ReceiverAgent {
     learningRate: number,
   ): void {
     this.interactionCount += 1;
+    this.lastReceivedSymbol = deliveredSymbol;
+    this.lastChosenState = chosenState;
+    this.lastReward = reward;
     this.recordRecent(reward);
     if (this.architecture === 'fixed_optimal_policy') {
       return;
@@ -302,6 +319,11 @@ export class ReceiverAgent {
       interactionCount: this.interactionCount,
       archiveUpdates: this.archiveUpdates,
       recentAccuracy,
+      lastObservedState: null,
+      lastTransmittedSymbol: null,
+      lastReceivedSymbol: this.lastReceivedSymbol,
+      lastChosenState: this.lastChosenState,
+      lastReward: this.lastReward,
     };
   }
 

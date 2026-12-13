@@ -1,8 +1,9 @@
 /**
- * PALIMPSEST — Symbol-Meaning Matrix, Agent Inspector & Archive Inspector
+ * PALIMPSEST — Symbol-Meaning Matrix, Agent, Archive & Interaction Inspectors
  *
  * Displays exact empirical conditional distributions P(m | s), P(s_hat | m),
- * plain-language learned associations, full Q-tables, and archive metadata.
+ * agent last-observed/transmitted/received states, learned Q-tables, archive
+ * metadata, and individual recent interaction inspection records.
  */
 
 import { computeSymbolMeaningDistribution } from '../engine/metrics.ts';
@@ -11,6 +12,8 @@ import {
   CONDITION_LABELS,
   type AgentSnapshot,
   type GenerationMetrics,
+  type SignalVisualEvent,
+  type SimulationConfig,
   type SimulationSnapshot,
 } from '../engine/types.ts';
 import { getDiscreteColor, getSymbolGlyph, STATE_LABELS } from '../viz/palette.ts';
@@ -74,7 +77,7 @@ export function renderSymbolMeaningPanel(
 
   if (!targetGen) {
     container.innerHTML =
-      '<div class="empty-state">Complete at least one generation to inspect empirical symbol–meaning distributions.</div>';
+      '<div class="empty-state">Not yet available — complete at least one generation to inspect empirical frozen-evaluation symbol–meaning distributions.</div>';
     return;
   }
 
@@ -114,7 +117,8 @@ export function renderSymbolMeaningPanel(
 }
 
 /**
- * Render an agent's plain-language top learned associations + full Q-table.
+ * Render an agent's role-specific live observation data, plain-language top learned
+ * associations, and full tabular Q-table.
  */
 export function renderAgentInspectorHTML(
   agent: AgentSnapshot,
@@ -156,13 +160,15 @@ export function renderAgentInspectorHTML(
     const color =
       agent.role === 'sender' ? getDiscreteColor(bestCol) : getDiscreteColor(r);
     const strength =
-      Math.abs(bestVal - 0.5) < 0.02
-        ? 'neutral'
-        : bestVal >= 0.7
-          ? 'strong'
-          : bestVal >= 0.52
-            ? 'emerging'
-            : 'weak';
+      agent.architecture === 'fixed_optimal_policy'
+        ? 'fixed control'
+        : Math.abs(bestVal - 0.5) < 0.02
+          ? 'neutral'
+          : bestVal >= 0.7
+            ? 'strong'
+            : bestVal >= 0.52
+              ? 'emerging'
+              : 'weak';
     associations.push(`
       <li class="assoc-row">
         <span class="assoc-from">${rowLabels[r]}</span>
@@ -184,6 +190,34 @@ export function renderAgentInspectorHTML(
     accent: agent.role === 'sender' ? 'sage' : 'blue',
   });
 
+  const lastActivityHtml =
+    agent.role === 'sender'
+      ? `
+        <div class="prop-item">
+          <span class="prop-k">Last observed state</span>
+          <span class="prop-v mono">${agent.lastObservedState !== null ? `S${agent.lastObservedState}` : 'Not yet available'}</span>
+        </div>
+        <div class="prop-item">
+          <span class="prop-k">Last sent symbol</span>
+          <span class="prop-v mono">${agent.lastTransmittedSymbol !== null ? getSymbolGlyph(agent.lastTransmittedSymbol) : 'Not yet available'}</span>
+        </div>
+      `
+      : `
+        <div class="prop-item">
+          <span class="prop-k">Last received symbol</span>
+          <span class="prop-v mono">${agent.lastReceivedSymbol !== null ? getSymbolGlyph(agent.lastReceivedSymbol) : 'Not yet available'}</span>
+        </div>
+        <div class="prop-item">
+          <span class="prop-k">Last response state</span>
+          <span class="prop-v mono">${agent.lastChosenState !== null ? `S${agent.lastChosenState}` : 'Not yet available'}</span>
+        </div>
+      `;
+
+  const policyLabel =
+    agent.architecture === 'fixed_optimal_policy'
+      ? 'Fixed optimal (+Control)'
+      : 'Tabular Q-learning';
+
   return `
     <div class="inspector-field">
       <label for="agent-inspector-select" class="field-label">Selected agent</label>
@@ -194,18 +228,25 @@ export function renderAgentInspectorHTML(
       <div class="prop-item"><span class="prop-k">Identifier</span><span class="prop-v mono">${agent.id}</span></div>
       <div class="prop-item"><span class="prop-k">Role</span><span class="prop-v">${agent.role === 'sender' ? 'Sender' : 'Receiver'}</span></div>
       <div class="prop-item"><span class="prop-k">Generation</span><span class="prop-v mono">Gen ${agent.generation}</span></div>
-      <div class="prop-item"><span class="prop-k">Recent accuracy</span><span class="prop-v mono">${(agent.recentAccuracy * 100).toFixed(1)}%</span></div>
-      <div class="prop-item"><span class="prop-k">Live steps</span><span class="prop-v mono">${agent.interactionCount}</span></div>
-      <div class="prop-item"><span class="prop-k">Archive updates</span><span class="prop-v mono">${agent.archiveUpdates}</span></div>
+      <div class="prop-item"><span class="prop-k">Policy</span><span class="prop-v">${policyLabel}</span></div>
+      ${lastActivityHtml}
+      <div class="prop-item"><span class="prop-k">Recent accuracy</span><span class="prop-v mono">${agent.interactionCount > 0 ? `${(agent.recentAccuracy * 100).toFixed(1)}%` : 'Not yet available'}</span></div>
+      <div class="prop-item"><span class="prop-k">Steps / Archive</span><span class="prop-v mono">${agent.interactionCount} / ${agent.archiveUpdates}</span></div>
     </div>
 
+    ${
+      agent.interactionCount === 0
+        ? '<p class="muted-note">Last observed/received fields populate once this agent participates in at least one interaction.</p>'
+        : ''
+    }
+
     <div class="inspector-subsection">
-      <div class="subsection-title">Preferred learned associations</div>
+      <div class="subsection-title">${agent.role === 'sender' ? 'Learned state → symbol associations' : 'Learned symbol → state associations'}</div>
       <ul class="assoc-list">${associations.join('')}</ul>
     </div>
 
     <details class="inspector-collapse" open>
-      <summary>Learned Q-table</summary>
+      <summary>Full lookup table (Q-values)</summary>
       <div class="collapse-body">
         ${tableHtml}
       </div>
@@ -219,9 +260,12 @@ export function renderAgentInspectorHTML(
 export function renderArchiveInspectorHTML(snapshot: SimulationSnapshot): string {
   const arch = snapshot.activeArchiveSummary;
   const cond = snapshot.config.condition;
-  const originGen = snapshot.generation > 0 ? `Generation ${snapshot.generation - 1}` : 'None (Founder generation)';
+  const originGen =
+    snapshot.generation > 0
+      ? `Generation ${snapshot.generation - 1}`
+      : 'None (Founder generation)';
 
-  let sampleMiText = 'No archived observations available.';
+  let sampleMiText = 'Not yet available — archive populates after Generation 0 completes.';
   if (arch.recordStateSamples.length > 0) {
     const pseudoObs = arch.recordStateSamples.map((s, idx) => ({
       targetState: s,
@@ -243,6 +287,13 @@ export function renderArchiveInspectorHTML(snapshot: SimulationSnapshot): string
     sampleMiText = `Sampled NMI ≈ ${dist.normalizedMutualInformation.toFixed(2)} (${dist.mutualInformationBits.toFixed(2)} bits) · Archived success rate ≈ ${successRate.toFixed(0)}% (from ${arch.recordStateSamples.length} sampled strata).`;
   }
 
+  const exposureState =
+    snapshot.phase === 'archive_exposure'
+      ? `Active exposure (${snapshot.generationStep} / ${arch.exposureStepBudget} updates)`
+      : arch.retainedRecordCount > 0
+        ? `Exposure completed (${arch.exposureStepBudget} updates applied)`
+        : 'Inactive (no archive records loaded)';
+
   const archiveInterventions = snapshot.interventions.filter(
     (i) => i.action.includes('archive') || i.action.includes('turnover'),
   );
@@ -258,11 +309,12 @@ export function renderArchiveInspectorHTML(snapshot: SimulationSnapshot): string
 
   return `
     <div class="prop-grid">
-      <div class="prop-item prop-full"><span class="prop-k">Condition</span><span class="prop-v">${CONDITION_LABELS[cond]}</span></div>
+      <div class="prop-item prop-full"><span class="prop-k">Archive condition</span><span class="prop-v">${CONDITION_LABELS[cond]}</span></div>
       <div class="prop-item"><span class="prop-k">Origin</span><span class="prop-v">${originGen}</span></div>
-      <div class="prop-item"><span class="prop-k">Observations</span><span class="prop-v mono">${arch.retainedRecordCount} / ${arch.originalRecordCount}</span></div>
-      <div class="prop-item"><span class="prop-k">Exposure budget</span><span class="prop-v mono">${arch.exposureStepBudget} steps</span></div>
+      <div class="prop-item"><span class="prop-k">Records</span><span class="prop-v mono">${arch.retainedRecordCount} / ${arch.originalRecordCount}</span></div>
+      <div class="prop-item prop-full"><span class="prop-k">Exposure state</span><span class="prop-v">${exposureState}</span></div>
       <div class="prop-item"><span class="prop-k">Deletion applied</span><span class="prop-v mono">${(arch.deletionFractionApplied * 100).toFixed(0)}%</span></div>
+      <div class="prop-item"><span class="prop-k">Budget</span><span class="prop-v mono">${arch.exposureStepBudget} steps</span></div>
     </div>
 
     <div class="inspector-subsection">
@@ -272,8 +324,40 @@ export function renderArchiveInspectorHTML(snapshot: SimulationSnapshot): string
     </div>
 
     <div class="inspector-subsection">
-      <div class="subsection-title">Transformation history</div>
+      <div class="subsection-title">Applied transformations</div>
       ${historyHtml}
+    </div>
+  `;
+}
+
+/**
+ * Render detailed inspection of a single recent interaction selected from the Activity Feed.
+ */
+export function renderInteractionInspectorHTML(
+  ev: SignalVisualEvent,
+  config: SimulationConfig,
+): string {
+  const outcomeColor = ev.success ? 'var(--status-ok)' : 'var(--status-err)';
+  const outcomeText = ev.success ? 'Match (+1 reward)' : 'Mismatch (0 reward)';
+  const updateDesc = ev.learningUpdated
+    ? `Tabular Q-update applied (α = ${ev.phase === 'archive_exposure' ? config.archiveLearningRate : config.learningRate}) to ${ev.senderId} Q(S${ev.targetState}, ${getSymbolGlyph(ev.symbol)}) and ${ev.receiverId} Q(${getSymbolGlyph(ev.deliveredSymbol)}, S${ev.receiverGuess}).`
+    : 'No weight update (fixed-policy positive control).';
+
+  return `
+    <div class="prop-grid">
+      <div class="prop-item"><span class="prop-k">Interaction #</span><span class="prop-v mono">${ev.globalStep}</span></div>
+      <div class="prop-item"><span class="prop-k">Phase</span><span class="prop-v">${ev.phase.replace('_', ' ')}</span></div>
+      <div class="prop-item"><span class="prop-k">Sender</span><span class="prop-v mono">${ev.senderId}</span></div>
+      <div class="prop-item"><span class="prop-k">Receiver</span><span class="prop-v mono">${ev.receiverId}</span></div>
+      <div class="prop-item"><span class="prop-k">Target state</span><span class="prop-v mono">S${ev.targetState}</span></div>
+      <div class="prop-item"><span class="prop-k">Sent symbol</span><span class="prop-v mono" style="color:${getDiscreteColor(ev.symbol)};">${getSymbolGlyph(ev.symbol)}</span></div>
+      <div class="prop-item"><span class="prop-k">Delivered symbol</span><span class="prop-v mono">${getSymbolGlyph(ev.deliveredSymbol)}${ev.ablated ? ' (ablated)' : ''}</span></div>
+      <div class="prop-item"><span class="prop-k">Receiver response</span><span class="prop-v mono">S${ev.receiverGuess}</span></div>
+      <div class="prop-item prop-full"><span class="prop-k">Outcome &amp; reward</span><span class="prop-v" style="color:${outcomeColor};">${outcomeText}</span></div>
+    </div>
+    <div class="inspector-subsection">
+      <div class="subsection-title">Learning update</div>
+      <p class="inspector-copy">${updateDesc}</p>
     </div>
   `;
 }
