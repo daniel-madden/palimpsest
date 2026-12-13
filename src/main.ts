@@ -1523,7 +1523,7 @@ function computeInspectorKey(): string {
   if (currentSnapshot.isComplete && !isSuiteRunning) {
     return `exp_done:${activePreset.id}:${currentSnapshot.globalStep}:${Boolean(currentSuiteResult)}:${errKeys}`;
   }
-  return `exp_run:${activePreset.id}:${isSuiteRunning}:${isPlaying}:${errKeys}`;
+  return `exp_run:${activePreset.id}:${lifecycleState}:${isSuiteRunning}:${isPlaying}:${errKeys}`;
 }
 
 function buildConfigurationFormHTML(cfg: SimulationConfig, openAdvancedByDefault: boolean, requiresRestartNotice: boolean): string {
@@ -1544,11 +1544,9 @@ function buildConfigurationFormHTML(cfg: SimulationConfig, openAdvancedByDefault
         ? '<p class="muted-note">Changing parameters below requires restarting the current experiment.</p>'
         : ''
     }
-    ${
-      configHasPendingEdits
-        ? '<div class="dirty-notice">Unsaved parameter edits — click <strong>Apply &amp; Restart</strong> to execute with your changes.</div>'
-        : ''
-    }
+    <div class="dirty-notice" id="insp-dirty-notice" ${configHasPendingEdits ? '' : 'hidden'}>
+      Unsaved parameter edits — click <strong>${requiresRestartNotice ? 'Apply &amp; Restart' : 'Apply Configuration'}</strong> to execute with your changes.
+    </div>
 
     <div class="field-grid-2">
       <div class="inspector-field">
@@ -1567,7 +1565,7 @@ function buildConfigurationFormHTML(cfg: SimulationConfig, openAdvancedByDefault
       <label class="field-label" for="insp-condition">Archive condition</label>
       <select id="insp-condition" class="ui-select">${conditionOptions}</select>
     </div>
-    <p class="muted-note">${CONDITION_DESCRIPTIONS[cfg.condition]}</p>
+    <p class="muted-note" id="insp-condition-desc">${CONDITION_DESCRIPTIONS[cfg.condition]}</p>
 
     <details class="inspector-collapse" id="insp-advanced-details" ${openAdvancedByDefault || Object.keys(configValidationErrors).length > 0 ? 'open' : ''}>
       <summary>Advanced configuration</summary>
@@ -1639,6 +1637,11 @@ function buildConfigurationFormHTML(cfg: SimulationConfig, openAdvancedByDefault
             ${errHtml('learningRate')}
           </div>
           <div class="inspector-field">
+            <label class="field-label" for="insp-arch-lr">Archive LR α_arch</label>
+            <input id="insp-arch-lr" type="number" class="ui-input mono ${invCls('archiveLearningRate')}" min="0.005" max="1" step="0.02" value="${cfg.archiveLearningRate}" />
+            ${errHtml('archiveLearningRate')}
+          </div>
+          <div class="inspector-field">
             <label class="field-label" for="insp-eps">Exploration ε</label>
             <input id="insp-eps" type="number" class="ui-input mono ${invCls('explorationRate')}" min="0" max="1" step="0.02" value="${cfg.explorationRate}" />
             ${errHtml('explorationRate')}
@@ -1691,7 +1694,6 @@ function bindConfigurationFormEvents(): void {
     const valStr = (id: string, fallback: string) =>
       els.inspectorBody.querySelector<HTMLSelectElement>(`#${id}`)?.value ?? fallback;
 
-    const lr = valNum('insp-lr');
     return {
       ...activeConfig,
       seed: valNum('insp-seed'),
@@ -1708,18 +1710,31 @@ function bindConfigurationFormEvents(): void {
       archiveCapacity: valNum('insp-arch-cap'),
       archiveExposureSteps: valNum('insp-arch-exp'),
       archiveDeletionFraction: valNum('insp-del'),
-      learningRate: lr,
-      archiveLearningRate: lr,
+      learningRate: valNum('insp-lr'),
+      archiveLearningRate: valNum('insp-arch-lr'),
       explorationRate: valNum('insp-eps'),
     };
   };
 
-  // Mark pending edits cleanly when user modifies any config field
+  // Mark pending edits cleanly and surface live notice when user modifies any config field
+  const dirtyNotice = els.inspectorBody.querySelector<HTMLElement>('#insp-dirty-notice');
+  const condSelect = els.inspectorBody.querySelector<HTMLSelectElement>('#insp-condition');
+  const condDesc = els.inspectorBody.querySelector<HTMLElement>('#insp-condition-desc');
+  condSelect?.addEventListener('change', () => {
+    const cond = condSelect.value as ExperimentalCondition;
+    if (condDesc && CONDITION_DESCRIPTIONS[cond]) {
+      condDesc.textContent = CONDITION_DESCRIPTIONS[cond];
+    }
+  });
+
   els.inspectorBody.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select').forEach((el) => {
     if (el.id === 'insp-suite-trials' || el.id === 'insp-suite-paired') return;
-    el.addEventListener('input', () => {
+    const markDirty = () => {
       configHasPendingEdits = true;
-    });
+      if (dirtyNotice) dirtyNotice.hidden = false;
+    };
+    el.addEventListener('input', markDirty);
+    el.addEventListener('change', markDirty);
   });
 
   els.inspectorBody.querySelector('#btn-insp-apply')?.addEventListener('click', () => {
@@ -2062,11 +2077,14 @@ function renderPreRunExperimentInspector(): void {
 
 function renderRunningExperimentInspector(snap: SimulationSnapshot): void {
   const locked = snap.config.mode === 'locked_experiment';
-  els.inspectorKicker.textContent = isSuiteRunning
-    ? 'Locked Suite'
-    : isPlaying
-      ? 'Live Execution'
-      : 'Paused';
+  els.inspectorKicker.textContent =
+    lifecycleState === 'error'
+      ? 'Error'
+      : isSuiteRunning
+        ? 'Locked Suite'
+        : isPlaying
+          ? 'Live Execution'
+          : 'Paused';
   els.inspectorTitle.textContent = activePreset.title;
 
   const explanation =

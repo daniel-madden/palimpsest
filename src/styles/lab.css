@@ -2137,6 +2137,24 @@ a {
     transform: translateX(0);
   }
 
+  .app-shell.left-collapsed .left-panel-scroll {
+    padding: 12px 10px 20px;
+    align-items: stretch;
+  }
+
+  .app-shell.left-collapsed .nav-section-label,
+  .app-shell.left-collapsed .nav-item-text,
+  .app-shell.left-collapsed .nav-badge {
+    display: initial;
+  }
+
+  .app-shell.left-collapsed .nav-item {
+    width: 100%;
+    height: auto;
+    padding: 7px 10px;
+    justify-content: flex-start;
+  }
+
   .app-shell.mobile-right-open .right-panel {
     transform: translateX(0);
   }

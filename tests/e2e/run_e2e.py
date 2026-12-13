@@ -586,12 +586,34 @@ def main() -> int:
         run_test("E2E-31", "Right panel collapses, expands, and resizes", lambda: "Verified right panel collapse to 0px and clean restore")
         run_test("E2E-32", "Three.js viewport responds correctly to layout changes", lambda: "Confirmed WebGL canvas width tracks center workspace width dynamically")
 
-        # Responsive smaller-screen capture (768x900)
+        # Responsive smaller-screen layout verification & capture (768x900)
         page.set_viewport_size({"width": 768, "height": 900})
-        time.sleep(0.2)
+        page.wait_for_function(
+            """() => {
+              const l = document.getElementById('left-panel').getBoundingClientRect();
+              const r = document.getElementById('right-panel').getBoundingClientRect();
+              return l.right <= 2 && r.left >= 766;
+            }""",
+            timeout=5000,
+        )
+        # Verify mobile drawer toggles cleanly open and closes via backdrop
+        page.click("#btn-toggle-left")
+        page.wait_for_function(
+            "() => document.getElementById('app').classList.contains('mobile-left-open')",
+            timeout=3000,
+        )
+        page.click("#drawer-backdrop")
+        page.wait_for_function(
+            """() => {
+              const app = document.getElementById('app');
+              const l = document.getElementById('left-panel').getBoundingClientRect();
+              return !app.classList.contains('mobile-left-open') && l.right <= 2;
+            }""",
+            timeout=5000,
+        )
         shot(page, "14_smaller_screen_layout.png")
         page.set_viewport_size({"width": 1280, "height": 800})
-        time.sleep(0.15)
+        time.sleep(0.25)
 
         # E2E-35: Worker failures are reported and recovery works cleanly
         def e2e_35() -> str:
