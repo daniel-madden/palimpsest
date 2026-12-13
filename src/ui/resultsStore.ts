@@ -36,6 +36,44 @@ export interface SavedResultEntry {
   readonly suiteResult: ExperimentSuiteResult | null;
 }
 
+/**
+ * Escape untrusted or persisted text before interpolating into HTML templates
+ * to prevent stored DOM XSS from tampered localStorage records or error strings.
+ */
+export function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Runtime type guard validating entries deserialized from localStorage so
+ * malformed or schema-drifted payloads are dropped instead of crashing the UI.
+ */
+export function isValidSavedResultEntry(candidate: unknown): candidate is SavedResultEntry {
+  if (!candidate || typeof candidate !== 'object') return false;
+  const e = candidate as Partial<SavedResultEntry>;
+  return (
+    typeof e.id === 'string' &&
+    e.id.length > 0 &&
+    typeof e.experimentName === 'string' &&
+    typeof e.presetId === 'string' &&
+    typeof e.executedAtIso === 'string' &&
+    (e.kind === 'single_run' || e.kind === 'locked_suite') &&
+    Boolean(e.config) &&
+    typeof e.config === 'object' &&
+    typeof e.config?.seed === 'number' &&
+    typeof e.config?.condition === 'string' &&
+    Array.isArray(e.generations) &&
+    Array.isArray(e.genealogy) &&
+    Array.isArray(e.interventions) &&
+    Array.isArray(e.finalAgents)
+  );
+}
+
 export class ResultsStore {
   private entries: SavedResultEntry[] = [];
 
@@ -97,8 +135,9 @@ export class ResultsStore {
     try {
       const raw = localStorage.getItem(RESULTS_STORAGE_KEY);
       if (!raw) return [];
-      const parsed = JSON.parse(raw) as SavedResultEntry[];
-      return Array.isArray(parsed) ? parsed : [];
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(isValidSavedResultEntry).slice(0, MAX_STORED_RESULTS);
     } catch {
       return [];
     }
@@ -106,7 +145,6 @@ export class ResultsStore {
 
   private persist(): void {
     try {
-      // Strip oversized per-step learning curves if storage approaches quota
       localStorage.setItem(RESULTS_STORAGE_KEY, JSON.stringify(this.entries));
     } catch {
       try {

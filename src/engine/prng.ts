@@ -1,8 +1,16 @@
 /**
  * PALIMPSEST — Deterministic Seedable PRNG (Mulberry32 + FNV-1a sub-stream derivation)
  *
- * Guarantees bit-for-bit reproducible random number generation across Node,
- * browser main thread, and Web Workers without relying on Math.random().
+ * ARCHITECTURE NOTES:
+ * - Guarantees bit-for-bit reproducible draws across Node (Vitest), browser main
+ *   thread (fallback runtime), and Web Workers by using strictly 32-bit integer
+ *   arithmetic (`Math.imul`, unsigned shifts `>>> 0`) instead of `Math.random()`.
+ * - TRADE-OFF: Mulberry32 has a 2^32 state period—more than sufficient for tabular
+ *   signaling experiments (<= 200k steps per run) and fast with zero dependencies,
+ *   but NOT cryptographically secure and NOT suited for multi-billion-step Monte Carlo.
+ * - STREAM ISOLATION: `deriveSeed()` uses FNV-1a hashing followed by a SplitMix32
+ *   avalanche finalizer so independent domain streams (e.g., `env_train`, `agent_train`,
+ *   `eval_env`, `eval_ablate_ch`) never correlate even for adjacent integer seeds.
  */
 
 export class SeededPRNG {
@@ -15,7 +23,11 @@ export class SeededPRNG {
     this.state = normalized;
   }
 
-  /** Normalize arbitrary numeric seed into a 32-bit unsigned integer. */
+  /**
+   * Normalize arbitrary numeric seed into a non-zero 32-bit unsigned integer.
+   * NOTE: Zero is remapped to the Mulberry32 Weyl increment `0x6d2b79f5` so a
+   * degenerate 0 seed never collapses to an all-zero initial state.
+   */
   public static normalizeSeed(seed: number): number {
     if (!Number.isFinite(seed)) {
       return 0x9e3779b9;
@@ -28,9 +40,9 @@ export class SeededPRNG {
    * Deterministically derive an independent child seed from a parent seed,
    * domain label, and optional numeric indices using FNV-1a + SplitMix32 mixing.
    *
-   * This allows paired experimental conditions to share identical Generation-0
-   * trajectories and identical environmental state sequences while isolating
-   * condition-specific stochastic draws.
+   * INVARIANT: Paired experimental conditions (e.g., `no_archive` vs. `authentic_archive`)
+   * call `deriveSeed(seed, 'env_train', g)` with identical arguments, guaranteeing
+   * identical target-state sequences and identical Generation-0 founders across treatments.
    */
   public static deriveSeed(baseSeed: number, label: string, ...indices: number[]): number {
     let h = 2166136261 ^ SeededPRNG.normalizeSeed(baseSeed);
@@ -42,7 +54,7 @@ export class SeededPRNG {
       h ^= (Math.trunc(idx) >>> 0) + 0x9e3779b9;
       h = Math.imul(h, 16777619);
     }
-    // SplitMix32 finalizer avalanche
+    // SplitMix32 finalizer avalanche breaks linear correlations across nearby indices
     h = (h + 0x9e3779b9) >>> 0;
     h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
     h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
@@ -55,7 +67,7 @@ export class SeededPRNG {
     return new SeededPRNG(SeededPRNG.deriveSeed(baseSeed, label, ...indices));
   }
 
-  /** Return next uniform float in [0, 1). */
+  /** Return next uniform float in [0, 1) with 32-bit resolution (1 / 2^32). */
   public nextFloat(): number {
     let t = (this.state = (this.state + 0x6d2b79f5) >>> 0);
     t = Math.imul(t ^ (t >>> 15), t | 1);
@@ -69,7 +81,7 @@ export class SeededPRNG {
     return Math.floor(this.nextFloat() * maxExclusive);
   }
 
-  /** Deterministic Fisher-Yates shuffle returning a new shuffled array. */
+  /** Deterministic Fisher-Yates shuffle returning a new shuffled array (non-mutating). */
   public shuffle<T>(items: readonly T[]): T[] {
     const out = items.slice();
     for (let i = out.length - 1; i > 0; i--) {
@@ -81,7 +93,13 @@ export class SeededPRNG {
     return out;
   }
 
-  /** Select argmax with deterministic PRNG tie-breaking among equal maxima. */
+  /**
+   * Select argmax with uniform deterministic tie-breaking in O(length) time and O(1) space.
+   *
+   * NOTE: Uses single-pass reservoir sampling (`nextInt(tieCount) === 0`) with a
+   * `1e-12` floating-point tolerance so equal Q-values (e.g., all initialized to 0.5)
+   * never bias early exploration toward index 0.
+   */
   public argmaxWithTieBreak(values: ArrayLike<number>, offset: number, length: number): number {
     let bestVal = -Infinity;
     let tieCount = 0;

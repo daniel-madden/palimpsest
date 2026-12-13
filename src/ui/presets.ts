@@ -303,8 +303,12 @@ export function buildPresetSuiteConfig(
     overrideConditions && overrideConditions.length > 0
       ? overrideConditions
       : preset.comparisonSuite?.conditions ?? ['no_archive', 'authentic_archive'];
-  const trialsPerCondition =
-    overrideTrials ?? preset.comparisonSuite?.trialsPerCondition ?? 3;
+  const rawTrials =
+    overrideTrials !== undefined && Number.isFinite(overrideTrials)
+      ? overrideTrials
+      : preset.comparisonSuite?.trialsPerCondition ?? 3;
+  // Clamp trials/condition to [1, 25] so zero/negative or runaway inputs cannot hang execution
+  const trialsPerCondition = Math.min(25, Math.max(1, Math.round(rawTrials)));
 
   return {
     baseSeed: currentConfig.seed,
@@ -347,8 +351,10 @@ export function interpretCompletedRun(
   const accPct = (last.evalAccuracy * 100).toFixed(1);
   const ablPct = (last.ablatedAccuracy * 100).toFixed(1);
   const marginAboveChance = last.evalAccuracy - last.chanceBaseline;
-  const isFixed =
-    architecture === 'fixed_optimal_policy' || preset.config.agentArchitecture === 'fixed_optimal_policy';
+  // NOTE: Prefer actual run architecture over preset default so switching a preset
+  // from fixed_optimal_policy to tabular_q is never misclassified as a fixed control.
+  const effectiveArchitecture = architecture ?? preset.config.agentArchitecture;
+  const isFixed = effectiveArchitecture === 'fixed_optimal_policy';
 
   let headline: string;
   let summary: string;

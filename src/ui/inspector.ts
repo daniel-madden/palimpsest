@@ -260,10 +260,18 @@ export function renderAgentInspectorHTML(
 export function renderArchiveInspectorHTML(snapshot: SimulationSnapshot): string {
   const arch = snapshot.activeArchiveSummary;
   const cond = snapshot.config.condition;
+  // NOTE: Distinguish unrelated-population archives and direct weight transfer
+  // from authentic Generation (g-1) lineage archives so origin metadata stays accurate.
   const originGen =
-    snapshot.generation > 0
-      ? `Generation ${snapshot.generation - 1}`
-      : 'None (Founder generation)';
+    snapshot.generation === 0
+      ? 'None (Founder generation)'
+      : cond === 'unrelated_archive'
+        ? 'Independent unrelated population'
+        : cond === 'no_archive'
+          ? 'None (de novo reset)'
+          : cond === 'direct_state_transfer'
+            ? `Direct Q-table copy (Gen ${snapshot.generation - 1})`
+            : `Generation ${snapshot.generation - 1}`;
 
   let sampleMiText = 'Not yet available — archive populates after Generation 0 completes.';
   if (arch.recordStateSamples.length > 0) {

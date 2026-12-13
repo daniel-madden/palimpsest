@@ -37,6 +37,9 @@ export function shannonEntropyBits(probs: readonly number[]): number {
 /**
  * Compute Jensen-Shannon Divergence JSD_2(P || Q) in bits, bounded in [0, 1].
  * Returns 0 for identical distributions and 1 for disjoint support.
+ *
+ * NOTE: Throws if distribution lengths differ or contain non-finite (NaN/Infinity)
+ * values so corrupted upstream observations fail loudly rather than collapsing to 0.
  */
 export function jensenShannonDivergenceBits(p: readonly number[], q: readonly number[]): number {
   if (p.length !== q.length) {
@@ -45,8 +48,13 @@ export function jensenShannonDivergenceBits(p: readonly number[], q: readonly nu
   let klPM = 0;
   let klQM = 0;
   for (let i = 0; i < p.length; i++) {
-    const pi = Math.max(0, p[i]!);
-    const qi = Math.max(0, q[i]!);
+    const rawP = p[i]!;
+    const rawQ = q[i]!;
+    if (!Number.isFinite(rawP) || !Number.isFinite(rawQ)) {
+      throw new Error(`Non-finite probability encountered in JSD at index ${i}`);
+    }
+    const pi = Math.max(0, rawP);
+    const qi = Math.max(0, rawQ);
     const mi = 0.5 * (pi + qi);
     if (pi > EPS && mi > EPS) {
       klPM += pi * Math.log2(pi / mi);
@@ -65,6 +73,10 @@ export function jensenShannonDivergenceBits(p: readonly number[], q: readonly nu
  *
  * Note: Uses transmittedSymbol (sender production) against targetState for I(S; M),
  * and deliveredSymbol against receiverGuess for comprehension P(s_hat | m).
+ *
+ * LIMITATION (Miller-Madow finite-sample bias): Plug-in MI slightly overestimates
+ * true MI on small samples; PALIMPSEST evaluates frozen episodes (typically N >= 200)
+ * and pairs MI with frozen channel-ablation controls.
  */
 export function computeSymbolMeaningDistribution(
   observations: readonly Pick<
@@ -87,6 +99,18 @@ export function computeSymbolMeaningDistribution(
   const n = observations.length;
   for (let i = 0; i < n; i++) {
     const obs = observations[i]!;
+    if (
+      obs.targetState < 0 ||
+      obs.targetState >= numStates ||
+      obs.receiverGuess < 0 ||
+      obs.receiverGuess >= numStates ||
+      obs.transmittedSymbol < 0 ||
+      obs.transmittedSymbol >= numSymbols ||
+      obs.deliveredSymbol < 0 ||
+      obs.deliveredSymbol >= numSymbols
+    ) {
+      throw new RangeError(`Observation index out of bounds at episode ${i}`);
+    }
     jointCounts[obs.targetState]![obs.transmittedSymbol]! += 1;
     stateCounts[obs.targetState]! += 1;
     symbolCounts[obs.transmittedSymbol]! += 1;

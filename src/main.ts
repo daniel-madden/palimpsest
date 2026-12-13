@@ -1,10 +1,27 @@
 /**
  * PALIMPSEST — Desktop Scientific Studio Application Controller
  *
- * Manages explicit simulation lifecycle state, Web Worker handshake & recovery,
- * calibrated playback speeds, validated always-accessible configuration,
- * observable activity feed, recent-interaction inspection, Developer Diagnostics,
- * 12 genuine browser self-tests, and saved result reopening/comparison/export.
+ * ARCHITECTURE & STATE OWNERSHIP:
+ * - Lifecycle State Machine:
+ *     uninitialized -> initializing -> ready <-> running <-> paused -> completed
+ *     Any transport/runtime fault transitions to `error` with Restart recovery.
+ * - Execution Transport (`SimulationTransport`):
+ *     Runs `SimRuntime` inside an inline bundled IIFE Web Worker (`?worker&inline`)
+ *     with pre-ready FIFO queuing and automatic 1,200 ms failover to an asynchronous
+ *     main-thread `SimRuntime` if a host proxy, iframe sandbox, or CSP blocks workers.
+ * - DOM STABILITY INVARIANT (Preventing Swallowed Clicks):
+ *     Interactive controls updated during live playback MUST NOT replace their own
+ *     DOM subtree on every tick (`lastRenderedPlayIcon` guards `#btn-transport-play`,
+ *     `lastDemoBannerKey` guards `#demo-banner`, and `computeInspectorKey()` guards
+ *     `#inspector-body`). Replacing child `<svg>`/`<button>` nodes between `mousedown`
+ *     and `mouseup` causes browsers to cancel `click` events.
+ * - SECURITY INVARIANT:
+ *     Every string loaded from `localStorage` (`ResultsStore`) or dynamic runtime
+ *     error path MUST pass through `escapeHtml()` before template interpolation.
+ * - TECHNICAL DEBT / FUTURE MODULARIZATION SEAM:
+ *     `main.ts` currently co-locates view rendering, inspector templates, and transport
+ *     wiring (~2,900 LOC). Future refactors can extract `src/ui/views/{home,results,
+ *     selftests,help}.ts` and `src/ui/configForm.ts` without touching engine/worker layers.
  */
 
 import './styles/lab.css';
@@ -53,7 +70,7 @@ import {
   type ExperimentPreset,
   type PresetId,
 } from './ui/presets.ts';
-import { ResultsStore, type SavedResultEntry } from './ui/resultsStore.ts';
+import { escapeHtml, ResultsStore, type SavedResultEntry } from './ui/resultsStore.ts';
 import { runBrowserWorkerSelfTest } from './ui/workerSelfTest.ts';
 import { getDiscreteColor, getSymbolGlyph } from './viz/palette.ts';
 import { WorldViewport, type ViewportSelection } from './viz/WorldViewport.ts';
@@ -673,7 +690,7 @@ function renderSavedBanner(): void {
   const dateStr = new Date(entry.executedAtIso).toLocaleString();
   els.savedBanner.hidden = false;
   els.savedBanner.innerHTML = `
-    <span>Viewing saved result: <strong>${entry.experimentName}</strong> (${dateStr} · Seed <span class="mono">${entry.config.seed}</span>)</span>
+    <span>Viewing saved result: <strong>${escapeHtml(entry.experimentName)}</strong> (${dateStr} · Seed <span class="mono">${entry.config.seed}</span>)</span>
     <div class="action-row" style="flex:0 0 auto;">
       <button type="button" class="btn-primary btn-sm" id="btn-rerun-saved">Re-run with this configuration</button>
       <button type="button" class="btn-ghost btn-sm" id="btn-back-results">Back to Results</button>
@@ -1171,7 +1188,7 @@ function renderResultsLibraryView(): void {
                   const firstAgg = e.suiteResult?.aggregates[0];
                   return `
                     <tr>
-                      <td>${e.experimentName}</td>
+                      <td>${escapeHtml(e.experimentName)}</td>
                       <td>${e.kind === 'locked_suite' ? `Suite (${e.suiteResult?.trials.length ?? 0} trials)` : 'Single run'}</td>
                       <td>${e.kind === 'locked_suite' ? `${e.suiteResult?.aggregates.length ?? 0} conditions` : CONDITION_SHORT_LABELS[e.config.condition]}</td>
                       <td class="mono">${e.config.seed}</td>
@@ -1218,7 +1235,7 @@ function renderResultsLibraryView(): void {
       return `
         <article class="result-entry ${isSelected ? 'selected' : ''}" data-result-id="${entry.id}">
           <div>
-            <div class="result-entry-title">${entry.experimentName}</div>
+            <div class="result-entry-title">${escapeHtml(entry.experimentName)}</div>
             <div class="result-entry-meta">
               ${dateStr} · Seed <span class="mono">${entry.config.seed}</span> ·
               ${entry.kind === 'locked_suite' ? 'Locked multi-trial suite' : CONDITION_LABELS[entry.config.condition]}
@@ -1461,7 +1478,7 @@ function renderDiagnosticsIfOpen(): void {
       <div class="prop-item"><span class="prop-k">Last worker message</span><span class="prop-v mono">${lastWorkerMessageType}</span></div>
       <div class="prop-item"><span class="prop-k">Last message time</span><span class="prop-v mono">${lastWorkerMessageAt}</span></div>
       <div class="prop-item"><span class="prop-k">Active loop token</span><span class="prop-v mono">#${lastActiveLoopId}</span></div>
-      <div class="prop-item prop-full"><span class="prop-k">Last error / fallback note</span><span class="prop-v">${lastRecordedError ?? transportInfo.fallbackReason ?? 'None'}</span></div>
+      <div class="prop-item prop-full"><span class="prop-k">Last error / fallback note</span><span class="prop-v">${escapeHtml(lastRecordedError ?? transportInfo.fallbackReason ?? 'None')}</span></div>
     </div>
 
     <div class="inspector-subsection">

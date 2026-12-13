@@ -134,6 +134,19 @@ export class ObservationalSubsystem {
 }
 
 /**
+ * Escape a single cell per RFC-4180: wrap in double quotes and double internal
+ * quotes whenever the value contains commas, quotes, CR, or LF.
+ */
+function escapeCsvCell(value: string | number | null): string {
+  if (value === null) return '';
+  const str = String(value);
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+/**
  * Serialize per-generation metrics (or multi-trial suite results) into clean RFC-4180 CSV.
  */
 export function exportMetricsToCSV(bundle: ReproducibleExportBundle): string {
@@ -171,7 +184,7 @@ export function exportMetricsToCSV(bundle: ReproducibleExportBundle): string {
     'archive_exposure_applied',
   ];
 
-  const rows: string[] = [headers.join(',')];
+  const rows: string[] = [headers.map(escapeCsvCell).join(',')];
 
   const pushGenRow = (
     trialIndex: number,
@@ -212,7 +225,7 @@ export function exportMetricsToCSV(bundle: ReproducibleExportBundle): string {
       g.archiveRecordCount,
       g.archiveExposureApplied,
     ];
-    rows.push(vals.map((v) => (v === null ? '' : String(v))).join(','));
+    rows.push(vals.map(escapeCsvCell).join(','));
   };
 
   if (bundle.suiteResult && bundle.suiteResult.trials.length > 0) {

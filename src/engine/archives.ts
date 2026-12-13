@@ -23,6 +23,11 @@ import type {
  * of the record symbol column (preserving exact record count, state marginal,
  * symbol marginal, and reward distribution while destroying state-symbol association).
  *
+ * NOTE: Permuting `symbol` alone simultaneously breaks BOTH:
+ *   1. Sender alignment `(state, symbol)` -> destroys `I(S; M)`
+ *   2. Receiver alignment `(symbol, receiverAction)` -> destroys decoding signal
+ * while keeping `(state, receiverAction, reward)` marginals matched for fair control.
+ *
  * Edge case: if all archived symbols are identical, fallback to uniform independent
  * symbol resampling so randomization strictly breaks symbol-meaning alignment.
  */
@@ -50,7 +55,8 @@ export function randomizeArchiveRecords(
 
 /**
  * Deterministically delete a fraction of archive records.
- * Retains floor((1 - fraction) * records.length) records in original chronological order.
+ * Retains `Math.round((1 - clampedFraction) * records.length)` records in original
+ * chronological order without altering record contents.
  */
 export function applyPartialDeletion(
   records: readonly ArchiveRecord[],

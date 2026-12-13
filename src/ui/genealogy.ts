@@ -115,18 +115,19 @@ export function renderGenealogySVG(
       `<text x="${x + 8}" y="${y + 56}" fill="${LAB_COLORS.inkSecondary}" font-family="IBM Plex Mono, monospace" font-size="9.5">DRIFT: ${driftStr}  ARCH: ${node.archiveRecordsReceived}</text>`,
     );
 
-    // Draw modal symbol convention swatches
+    // Draw modal symbol convention swatches (supports full engine range up to 8 states)
     if (node.senderModalSymbols.length > 0) {
-      const count = Math.min(node.senderModalSymbols.length, 6);
-      const swatchW = Math.floor((nodeW - 16) / count);
+      const count = Math.min(node.senderModalSymbols.length, 8);
+      const swatchW = Math.floor((nodeW - 14) / count);
+      const glyphSize = count > 6 ? 9.5 : 10.5;
       for (let s = 0; s < count; s++) {
         const sym = node.senderModalSymbols[s]!;
-        const sx = x + 8 + s * swatchW;
+        const sx = x + 7 + s * swatchW;
         const sy = y + 72;
         svgParts.push(
-          `<rect x="${sx}" y="${sy}" width="${swatchW - 3}" height="28" fill="#151917" stroke="${getDiscreteColor(sym)}" stroke-width="1" />`,
-          `<text x="${sx + (swatchW - 3) / 2}" y="${sy + 11}" text-anchor="middle" fill="${LAB_COLORS.inkMuted}" font-family="IBM Plex Mono, monospace" font-size="8">S${s}</text>`,
-          `<text x="${sx + (swatchW - 3) / 2}" y="${sy + 23}" text-anchor="middle" fill="${getDiscreteColor(sym)}" font-family="IBM Plex Mono, monospace" font-size="10.5" font-weight="600">${getSymbolGlyph(sym)}</text>`,
+          `<rect x="${sx}" y="${sy}" width="${Math.max(12, swatchW - 2)}" height="28" fill="#151917" stroke="${getDiscreteColor(sym)}" stroke-width="1" />`,
+          `<text x="${sx + Math.max(12, swatchW - 2) / 2}" y="${sy + 11}" text-anchor="middle" fill="${LAB_COLORS.inkMuted}" font-family="IBM Plex Mono, monospace" font-size="7.5">S${s}</text>`,
+          `<text x="${sx + Math.max(12, swatchW - 2) / 2}" y="${sy + 23}" text-anchor="middle" fill="${getDiscreteColor(sym)}" font-family="IBM Plex Mono, monospace" font-size="${glyphSize}" font-weight="600">${getSymbolGlyph(sym)}</text>`,
         );
       }
     } else {

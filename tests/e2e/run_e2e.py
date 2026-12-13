@@ -634,6 +634,10 @@ def main() -> int:
 
         run_test("E2E-35", "Worker failures are reported and recovery is available", e2e_35)
 
+        # Close primary WebGL context before spawning fresh contexts for E2E-36..38
+        # so software SwiftShader threads do not contend across multiple active rAF loops.
+        context.close()
+
         # E2E-36: Production build supports complete first-time user journey in fresh storage
         def e2e_36() -> str:
             fresh_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
@@ -641,7 +645,8 @@ def main() -> int:
             fresh_errs: list[str] = []
             fresh.on("console", lambda m: fresh_errs.append(m.text) if m.type == "error" else None)
             fresh.on("pageerror", lambda e: fresh_errs.append(str(e)))
-            fresh.goto(BASE_URL, wait_until="networkidle")
+            fresh.goto(BASE_URL, wait_until="domcontentloaded")
+            fresh.wait_for_selector("#btn-home-demo")
             fresh.click("#btn-home-demo")
             wait_step_gt(fresh, 2)
             fresh.click("#btn-transport-complete")
@@ -652,7 +657,8 @@ def main() -> int:
             fresh.click('button[data-nav="view:results"]')
             fresh.wait_for_selector("#view-results .result-entry")
             # Reload fresh page and confirm saved result persisted in localStorage
-            fresh.reload(wait_until="networkidle")
+            fresh.reload(wait_until="domcontentloaded")
+            fresh.wait_for_selector('button[data-nav="view:results"]')
             fresh.click('button[data-nav="view:results"]')
             fresh.wait_for_selector("#view-results .result-entry")
             # Reopen saved metrics -> must NOT wipe metrics!
@@ -676,7 +682,8 @@ def main() -> int:
             bp = blocked_ctx.new_page()
             bp_errs: list[str] = []
             bp.on("pageerror", lambda e: bp_errs.append(str(e)))
-            bp.goto(BASE_URL, wait_until="networkidle")
+            bp.goto(BASE_URL, wait_until="domcontentloaded")
+            bp.wait_for_selector("#btn-home-demo")
             bp.click("#btn-home-demo")
             s = wait_step_gt(bp, 2, timeout_ms=8000)
             # Pause, Step, Finish all work identically in fallback mode
@@ -723,7 +730,8 @@ def main() -> int:
             bp = broken_ctx.new_page()
             bp_errs: list[str] = []
             bp.on("pageerror", lambda e: bp_errs.append(str(e)))
-            bp.goto(BASE_URL, wait_until="networkidle")
+            bp.goto(BASE_URL, wait_until="domcontentloaded")
+            bp.wait_for_selector('button[data-nav="preset:first_contact"]')
             bp.click('button[data-nav="preset:first_contact"]')
             bp.wait_for_function(
                 "() => (document.getElementById('viewport-legend-top')?.textContent || '').includes('Senders (1)')",

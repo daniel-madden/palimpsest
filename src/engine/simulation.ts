@@ -1,11 +1,26 @@
 /**
  * PALIMPSEST — Headless Deterministic Simulation Engine
  *
- * Independent of rendering, DOM, and frame rate. Supports:
- * - Single-step interactive execution (Sandbox mode)
- * - Full deterministic generation / run execution
- * - Locked multi-trial experimental suites with paired or independent seeds
- * - Bit-for-bit deterministic replay verification
+ * Strictly decoupled from rendering, DOM, Web Workers, and browser frame rate.
+ *
+ * GENERATION LIFECYCLE STATE MACHINE:
+ *   Gen 0:        training -> evaluation (normal + paired ablated) -> turnover / complete
+ *   Gen g >= 1:   archive_exposure (if retained > 0 && budget > 0)
+ *                   -> training
+ *                   -> evaluation (normal + paired ablated + cross-gen compatibility)
+ *                   -> turnover / complete
+ *
+ * PRNG STREAM SEPARATION (Paired-Condition Validity):
+ *   Each generation derives independent child PRNG streams (`env_train`, `agent_train`,
+ *   `archive_expose`, `archive_prep`, `eval_env`, `eval_agent`, `eval_ablate_ch`).
+ *   Crucially, normal and ablated frozen evaluations share the EXACT same `eval_env`
+ *   target-state sequence, isolating symbol transmission as the sole causal variable.
+ *
+ * SUPPORTS:
+ * - Single-step interactive execution (`Sandbox` mode with logged interventions)
+ * - Full deterministic generation / run execution (`Locked Experiment` mode)
+ * - Multi-trial experimental suites with paired or unpaired seeds
+ * - Bit-for-bit deterministic replay verification across stepping granularities
  */
 
 import {
@@ -70,13 +85,44 @@ export const CONFIG_BOUNDS = {
 
 /**
  * Validate user-entered simulation parameters against documented engine bounds.
+ *
+ * INVARIANT: Any configuration that passes `validateConfig()` MUST survive
+ * `sanitizeConfig()` unchanged — no silent clamping, integer truncation, or
+ * 32-bit wraparound is allowed on accepted inputs.
+ *
  * Returns per-field error messages instead of silently discarding invalid input.
  */
 export function validateConfig(raw: SimulationConfig): ConfigValidationResult {
   const errors: Record<string, string> = {};
 
-  if (!Number.isFinite(raw.seed) || !Number.isInteger(raw.seed) || raw.seed < 1) {
-    errors.seed = 'Random seed must be a positive integer (e.g., 1988).';
+  // NOTE: Mulberry32 consumes a 32-bit unsigned integer state; reject > 0xFFFFFFFF
+  // so accepted seeds are never silently truncated by `>>> 0`.
+  if (
+    !Number.isFinite(raw.seed) ||
+    !Number.isInteger(raw.seed) ||
+    raw.seed < 1 ||
+    raw.seed > 0xffffffff
+  ) {
+    errors.seed = 'Random seed must be a positive 32-bit integer (1 .. 4,294,967,295).';
+  }
+
+  if (raw.mode !== 'sandbox' && raw.mode !== 'locked_experiment') {
+    errors.mode = 'Protocol mode must be "sandbox" or "locked_experiment".';
+  }
+
+  if (
+    raw.condition !== 'no_archive' &&
+    raw.condition !== 'authentic_archive' &&
+    raw.condition !== 'randomized_archive' &&
+    raw.condition !== 'unrelated_archive' &&
+    raw.condition !== 'partial_deletion' &&
+    raw.condition !== 'direct_state_transfer'
+  ) {
+    errors.condition = 'Unsupported experimental archive condition.';
+  }
+
+  if (raw.agentArchitecture !== 'tabular_q' && raw.agentArchitecture !== 'fixed_optimal_policy') {
+    errors.agentArchitecture = 'Unsupported agent policy architecture.';
   }
 
   for (const [key, spec] of Object.entries(CONFIG_BOUNDS)) {
@@ -261,6 +307,8 @@ export class PalimpsestSimulation {
   private liveLearningCurve: LearningCurvePoint[] = [];
   private recentInteractions: SignalVisualEvent[] = [];
   private rollingWindowSum = 0;
+  /** O(1) running sum of currentTrainingRewards to avoid O(N^2) re-summing during training. */
+  private cumulativeRewardSum = 0;
   private readonly liveRollingWindow = 40;
   private readonly maxRecentInteractions = 24;
 
@@ -364,21 +412,31 @@ export class PalimpsestSimulation {
     return { visualEvent: null, generationCompleted: null, isComplete: this.isComplete };
   }
 
-  /** Run N atomic steps and collect visual events and completed generation records. */
+  /**
+   * Run N atomic steps and collect sampled visual events and completed generation records.
+   * Non-finite, negative, or fractional counts are floored safely to a non-negative integer.
+   */
   public stepMany(count: number, maxVisualEvents = 24): {
     visualEvents: SignalVisualEvent[];
     completedGenerations: GenerationMetrics[];
     isComplete: boolean;
   } {
+    const safeCount = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+    const safeMaxVisual = Number.isFinite(maxVisualEvents)
+      ? Math.max(0, Math.floor(maxVisualEvents))
+      : 0;
     const visualEvents: SignalVisualEvent[] = [];
     const completedGenerations: GenerationMetrics[] = [];
-    const stride = count > maxVisualEvents ? Math.max(1, Math.floor(count / maxVisualEvents)) : 1;
+    const stride =
+      safeMaxVisual > 0 && safeCount > safeMaxVisual
+        ? Math.max(1, Math.floor(safeCount / safeMaxVisual))
+        : 1;
 
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < safeCount; i++) {
       if (this.isComplete) break;
       const res = this.step();
-      if (res.visualEvent && (i % stride === 0 || i === count - 1)) {
-        if (visualEvents.length < maxVisualEvents) {
+      if (res.visualEvent && safeMaxVisual > 0 && (i % stride === 0 || i === safeCount - 1)) {
+        if (visualEvents.length < safeMaxVisual) {
           visualEvents.push(res.visualEvent);
         }
       }
@@ -420,7 +478,7 @@ export class PalimpsestSimulation {
    */
   public interveneDeleteArchive(fraction: number): void {
     this.assertSandboxMode('delete_archive');
-    const clamped = Math.min(1, Math.max(0, fraction));
+    const clamped = Math.min(1, Math.max(0, Number.isFinite(fraction) ? fraction : 0));
     const rng = SeededPRNG.fromDerived(
       this.config.seed,
       'intervention_delete',
@@ -443,8 +501,11 @@ export class PalimpsestSimulation {
       };
       this.shuffledArchiveOrder = this.buildArchiveOrder(retained.length);
       if (retained.length === 0) {
+        // NOTE: Advance generationStartGlobalStep so training learningCurve globalSteps
+        // remain strictly monotonic after premature archive exhaustion.
         this.phase = 'training';
         this.generationStep = 0;
+        this.generationStartGlobalStep = this.globalStep;
       }
     } else if (this.currentArchiveBuffer.length > 0) {
       const { retained } = applyPartialDeletion(this.currentArchiveBuffer, clamped, rng);
@@ -521,7 +582,9 @@ export class PalimpsestSimulation {
       phase: this.phase,
       action: 'force_population_turnover',
       details: {
-        trainingStepsCompleted: this.generationStep,
+        // NOTE: Use currentTrainingRewards.length rather than generationStep, because
+        // during archive_exposure generationStep tracks archive updates (0 training steps).
+        trainingStepsCompleted: this.currentTrainingRewards.length,
       },
     });
 
@@ -721,9 +784,10 @@ export class PalimpsestSimulation {
     this.generationStep += 1;
     this.globalStep += 1;
 
-    // Track training rewards and live rolling learning curve
+    // Track training rewards and live rolling learning curve in O(1) per step
     this.currentTrainingRewards.push(reward);
     this.rollingWindowSum += reward;
+    this.cumulativeRewardSum += reward;
     const len = this.currentTrainingRewards.length;
     if (len > this.liveRollingWindow) {
       this.rollingWindowSum -= this.currentTrainingRewards[len - 1 - this.liveRollingWindow]!;
@@ -735,13 +799,12 @@ export class PalimpsestSimulation {
       len === this.config.trainingStepsPerGen
     ) {
       const winDenom = Math.min(len, this.liveRollingWindow);
-      const cumSum = this.currentTrainingRewards.reduce((a, b) => a + b, 0);
       this.liveLearningCurve.push({
         generation: this.generation,
         step: len,
         globalStep: this.globalStep,
         rollingAccuracy: this.rollingWindowSum / winDenom,
-        cumulativeAccuracy: cumSum / len,
+        cumulativeAccuracy: this.cumulativeRewardSum / len,
       });
     }
 
@@ -1039,6 +1102,7 @@ export class PalimpsestSimulation {
     this.currentTrainingRewards = [];
     this.currentArchiveBuffer = [];
     this.rollingWindowSum = 0;
+    this.cumulativeRewardSum = 0;
 
     // Initialize deterministic per-generation PRNG streams
     this.envTrainRng = SeededPRNG.fromDerived(this.config.seed, 'env_train', nextGen);

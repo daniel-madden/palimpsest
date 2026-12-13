@@ -1,13 +1,23 @@
 /**
  * PALIMPSEST — Lightweight Tabular Learning Agents
  *
- * INFORMATION ISOLATION GUARANTEE:
- * - SenderAgent observes ONLY target state s during production and outputs
- *   discrete symbol m in {0 .. numSymbols - 1}.
- * - ReceiverAgent observes ONLY delivered symbol m during decoding and outputs
- *   state guess s_hat in {0 .. numStates - 1}. ReceiverAgent NEVER receives
- *   targetState in selectState(), nor holds any reference to SenderAgent,
- *   the environment, or the observational subsystem.
+ * INFORMATION ISOLATION INVARIANT:
+ * - `SenderAgent` observes ONLY target state `s` during production and emits
+ *   discrete symbol `m` in `{0 .. numSymbols - 1}`.
+ * - `ReceiverAgent` observes ONLY delivered symbol `m` during decoding and emits
+ *   state guess `s_hat` in `{0 .. numStates - 1}`. `ReceiverAgent` NEVER accepts
+ *   `targetState` in `selectState()`, nor holds references to `SenderAgent`,
+ *   the environment, or `ObservationalSubsystem`.
+ *
+ * LEARNING MODEL (Contextual Bandit / Stateless Q-Learning):
+ * - Because each signaling episode is i.i.d. (horizon = 1, discount gamma = 0),
+ *   tabular Q-learning reduces to an exponential moving average of episode reward:
+ *       Q(x, a) <- Q(x, a) + alpha * (r - Q(x, a)),   r in {0, 1}
+ * - Q-tables are stored as flat row-major `Float64Array` buffers for cache locality,
+ *   deterministic IEEE-754 precision, and zero-aliasing deep cloning (`new Float64Array(buf)`).
+ * - Read-only telemetry fields (`lastObservedState`, `lastReceivedSymbol`, etc.) are
+ *   surfaced ONLY through immutable `AgentSnapshot` objects for the UI inspector and
+ *   NEVER read by agent decision methods.
  */
 
 import { SeededPRNG } from './prng.ts';
@@ -23,11 +33,12 @@ export class SenderAgent {
   public readonly numSymbols: number;
   public readonly architecture: AgentArchitecture;
 
-  /** Flattened Q-table of shape [numStates * numSymbols]. */
+  /** Flattened row-major Q-table of shape [numStates * numSymbols], indexed by `s * numSymbols + m`. */
   private readonly qTable: Float64Array;
   private interactionCount = 0;
   private archiveUpdates = 0;
   private readonly recentRewards: number[] = [];
+  // Read-only inspector telemetry (never consulted by selectSymbol/update)
   private lastObservedState: number | null = null;
   private lastTransmittedSymbol: number | null = null;
   private lastReward: number | null = null;

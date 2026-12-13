@@ -1,10 +1,20 @@
 /**
  * PALIMPSEST — Three.js Isometric Laboratory Viewport
  *
- * Strictly READ-ONLY observer of SimulationSnapshot and SignalVisualEvent.
- * Never mutates simulation state or PRNG streams. Uses simple geometric primitives,
- * wireframe edges, and orthographic isometric projection without physics engines,
- * large textures, or expensive post-processing.
+ * ARCHITECTURE & OWNERSHIP NOTES:
+ * - Strictly READ-ONLY observer of `SimulationSnapshot` and `SignalVisualEvent`.
+ *   Never mutates simulation state, agent weights, or PRNG streams.
+ * - Uses orthographic isometric projection (`azimuth = 45°`, `elevation = atan(1/sqrt(2)) ≈ 35.264°`)
+ *   with simple geometric primitives and zero physics engines or external textures.
+ * - GPU RESOURCE LIFECYCLE INVARIANT:
+ *   Shared geometries (`signalGeo`, `ringGeo` tracked in `sharedGeometries`) are reused
+ *   across packets/rings and disposed ONLY inside `dispose()`. Every per-entity and
+ *   per-packet `BufferGeometry` and `Material` is explicitly disposed when removed in
+ *   `clearGroupDisposing()`, `clearTransientSignals()`, `updateSelectionBracket()`,
+ *   and `animate()` so long sessions and repeated preset switches do not leak WebGL memory.
+ * - VISIBILITY RECOVERY:
+ *   Dual `ResizeObserver` + `IntersectionObserver` hooks handle hidden-tab initialization
+ *   (when `#view-experiment` starts `display: none` on Home) without permanent `1×1` canvases.
  */
 
 import * as THREE from 'three';
@@ -109,10 +119,16 @@ export class WorldViewport {
   private resizeObserver: ResizeObserver | null = null;
   private intersectionObserver: IntersectionObserver | null = null;
   private readonly onSelect: (selection: ViewportSelection) => void;
+  private onWindowPointerMove: ((e: PointerEvent) => void) | null = null;
+  private onWindowPointerUp: ((e: PointerEvent) => void) | null = null;
 
-  // Shared lightweight geometries
+  // Shared lightweight geometries reused across entities/packets (disposed only in dispose())
   private readonly signalGeo = new THREE.OctahedronGeometry(0.3, 0);
   private readonly ringGeo = new THREE.RingGeometry(0.42, 0.58, 24);
+  private readonly sharedGeometries: Set<THREE.BufferGeometry> = new Set([
+    this.signalGeo,
+    this.ringGeo,
+  ]);
 
   constructor(container: HTMLElement, onSelect: (selection: ViewportSelection) => void) {
     this.container = container;
@@ -330,15 +346,61 @@ export class WorldViewport {
     }
   }
 
+  /**
+   * Recursively dispose all non-shared Three.js geometries and materials in an Object3D subtree
+   * to prevent GPU memory leaks across experiment resets, archive rebuilds, and unmount.
+   */
+  private disposeObjectTree(root: THREE.Object3D, includeShared = false): void {
+    root.traverse((obj) => {
+      if (
+        obj instanceof THREE.Mesh ||
+        obj instanceof THREE.Line ||
+        obj instanceof THREE.LineSegments
+      ) {
+        const geom = obj.geometry as THREE.BufferGeometry | undefined;
+        if (geom && (includeShared || !this.sharedGeometries.has(geom))) {
+          geom.dispose();
+        }
+        const mat = obj.material;
+        if (Array.isArray(mat)) {
+          for (const m of mat) m.dispose();
+        } else if (mat) {
+          mat.dispose();
+        }
+      }
+    });
+  }
+
+  private clearGroupDisposing(group: THREE.Group): void {
+    while (group.children.length > 0) {
+      const child = group.children[0]!;
+      group.remove(child);
+      this.disposeObjectTree(child, false);
+    }
+  }
+
   public dispose(): void {
     this.rendererStatus = 'disposed';
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    if (this.onWindowPointerMove) {
+      window.removeEventListener('pointermove', this.onWindowPointerMove);
+      this.onWindowPointerMove = null;
+    }
+    if (this.onWindowPointerUp) {
+      window.removeEventListener('pointerup', this.onWindowPointerUp);
+      this.onWindowPointerUp = null;
+    }
     this.resizeObserver?.disconnect();
     this.intersectionObserver?.disconnect();
     this.clearTransientSignals();
+    this.clearGroupDisposing(this.dynamicGroup);
+    this.clearGroupDisposing(this.archiveGroup);
+    this.disposeObjectTree(this.scene, true);
+    this.signalGeo.dispose();
+    this.ringGeo.dispose();
     this.renderer?.dispose();
     if (this.renderer?.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);
@@ -443,10 +505,8 @@ export class WorldViewport {
   }
 
   private rebuildEntities(snapshot: SimulationSnapshot): void {
-    // Clear existing dynamic objects
-    while (this.dynamicGroup.children.length > 0) {
-      this.dynamicGroup.remove(this.dynamicGroup.children[0]!);
-    }
+    // Dispose and clear existing dynamic objects before rebuilding layout
+    this.clearGroupDisposing(this.dynamicGroup);
     this.stateNodes.length = 0;
     this.statePositions.length = 0;
     this.stateHaloMeshes.length = 0;
@@ -604,9 +664,8 @@ export class WorldViewport {
   }
 
   private rebuildArchiveStructure(snapshot: SimulationSnapshot): void {
-    while (this.archiveGroup.children.length > 0) {
-      this.archiveGroup.remove(this.archiveGroup.children[0]!);
-    }
+    this.clearGroupDisposing(this.archiveGroup);
+    this.archiveHitMesh = null;
 
     const arch = snapshot.activeArchiveSummary;
     const condition = snapshot.config.condition;
@@ -767,10 +826,13 @@ export class WorldViewport {
       this.signalGroup.remove(s.mesh);
       this.signalGroup.remove(s.line);
       s.line.geometry.dispose();
+      (s.line.material as THREE.Material).dispose();
+      (s.mesh.material as THREE.Material).dispose();
     }
     this.activeSignals.length = 0;
     for (const p of this.activePulses) {
       this.signalGroup.remove(p.mesh);
+      (p.mesh.material as THREE.Material).dispose();
     }
     this.activePulses.length = 0;
   }
@@ -779,14 +841,17 @@ export class WorldViewport {
     if (this.selectionBracket) {
       this.scene.remove(this.selectionBracket);
       this.selectionBracket.geometry.dispose();
+      (this.selectionBracket.material as THREE.Material).dispose();
       this.selectionBracket = null;
     }
     if (!this.selection) return;
 
     if (this.selection.kind === 'archive') {
       const geo = new THREE.BoxGeometry(4.85, 1.95, 1.85);
+      const edgesGeo = new THREE.EdgesGeometry(geo);
+      geo.dispose(); // Temporary source geometry is no longer needed once EdgesGeometry is built
       const bracket = new THREE.LineSegments(
-        new THREE.EdgesGeometry(geo),
+        edgesGeo,
         new THREE.LineBasicMaterial({ color: LAB_COLORS.sage }),
       );
       bracket.position.set(0, 0.94, -4.6);
@@ -805,8 +870,10 @@ export class WorldViewport {
     if (!target) return;
 
     const geo = new THREE.BoxGeometry(1.25, 2.2, 1.25);
+    const edgesGeo = new THREE.EdgesGeometry(geo);
+    geo.dispose();
     const bracket = new THREE.LineSegments(
-      new THREE.EdgesGeometry(geo),
+      edgesGeo,
       new THREE.LineBasicMaterial({ color: LAB_COLORS.sage }),
     );
     bracket.position.set(target.position.x, 1.15, target.position.z);
@@ -867,6 +934,7 @@ export class WorldViewport {
     dom.addEventListener('pointermove', (e) => {
       if (this.isDragging) return;
       const rect = dom.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
       this.pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       this.raycaster.setFromCamera(this.pointerNDC, this.camera);
@@ -874,7 +942,7 @@ export class WorldViewport {
       dom.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
     });
 
-    window.addEventListener('pointermove', (e) => {
+    this.onWindowPointerMove = (e: PointerEvent) => {
       if (!this.isDragging) return;
       dom.style.cursor = 'grabbing';
       const dx = e.clientX - this.lastPointerPos.x;
@@ -884,9 +952,9 @@ export class WorldViewport {
       this.azimuth -= dx * 0.006;
       this.elevation = Math.min(1.32, Math.max(0.28, this.elevation + dy * 0.005));
       this.updateCameraTransform();
-    });
+    };
 
-    window.addEventListener('pointerup', (e) => {
+    this.onWindowPointerUp = (e: PointerEvent) => {
       if (!this.isDragging) return;
       this.isDragging = false;
       dom.style.cursor = 'grab';
@@ -897,7 +965,10 @@ export class WorldViewport {
       if (dist < 5) {
         this.pickObjectAt(e.clientX, e.clientY);
       }
-    });
+    };
+
+    window.addEventListener('pointermove', this.onWindowPointerMove);
+    window.addEventListener('pointerup', this.onWindowPointerUp);
 
     dom.addEventListener(
       'wheel',
@@ -914,6 +985,8 @@ export class WorldViewport {
     if (!this.renderer) return;
     const rect = this.renderer.domElement.getBoundingClientRect();
     if (
+      rect.width <= 0 ||
+      rect.height <= 0 ||
       clientX < rect.left ||
       clientX > rect.right ||
       clientY < rect.top ||
@@ -991,6 +1064,8 @@ export class WorldViewport {
         this.signalGroup.remove(sig.mesh);
         this.signalGroup.remove(sig.line);
         sig.line.geometry.dispose();
+        (sig.line.material as THREE.Material).dispose();
+        (sig.mesh.material as THREE.Material).dispose();
         this.activeSignals.splice(i, 1);
       }
     }
@@ -1006,6 +1081,7 @@ export class WorldViewport {
       mat.opacity = 0.85 * (1 - t);
       if (t >= 1) {
         this.signalGroup.remove(p.mesh);
+        mat.dispose();
         this.activePulses.splice(i, 1);
       }
     }
