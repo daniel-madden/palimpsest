@@ -11,10 +11,10 @@
 | Verification Layer | Command | Total | Passed | Failed | Status |
 |---|---|---:|---:|---:|---|
 | Strict TypeScript Check | `npm run typecheck` | — | — | 0 errors | **PASS** |
-| Development Unit & Integration Tests (Vitest) | `npm test` | 28 (8 files) | 28 | 0 | **PASS** |
+| Development Unit & Integration Tests (Vitest) | `npm test` | 29 (8 files) | 29 | 0 | **PASS** |
 | Built-In Browser Scientific Self-Tests | UI: *Scientific Self-Tests → Run all self-tests* | 12 | 12 | 0 | **PASS** |
 | Production Static Build | `npm run build` | — | — | 0 errors | **PASS** |
-| Automated Browser E2E Regression Suite | `npm run test:e2e` | 36 | 36 | 0 | **PASS** |
+| Automated Browser E2E Regression Suite | `npm run test:e2e` | 38 | 38 | 0 | **PASS** |
 | Browser Console & Uncaught Page Errors | Captured during E2E suite | — | 0 errors | 0 | **PASS** |
 
 ---

@@ -64,4 +64,38 @@ describe('Integration: config validation, observational telemetry, and preset va
     expect(interp.headline.toLowerCase()).toContain('fixed-policy');
     expect(interp.limitations.toLowerCase()).toContain('does not demonstrate emergent learning');
   });
+
+  it('executes full SimRuntime message protocol cleanly for worker and fallback modes', async () => {
+    const { SimRuntime } = await import('../src/worker/simRuntime.ts');
+    const received: import('../src/worker/protocol.ts').WorkerToMainMessage[] = [];
+    const runtime = new SimRuntime((msg) => received.push(msg));
+    runtime.emitReady();
+    runtime.handleMessage({ type: 'PING', requestId: 42 });
+    runtime.handleMessage({
+      type: 'INIT',
+      config: {
+        ...DEFAULT_CONFIG,
+        seed: 777,
+        numSenders: 1,
+        numReceivers: 1,
+        generations: 1,
+        trainingStepsPerGen: 20,
+        evaluationStepsPerGen: 20,
+      },
+    });
+    runtime.handleMessage({ type: 'STEP', count: 1 });
+    runtime.handleMessage({ type: 'PLAY', speed: 'normal' });
+    runtime.handleMessage({ type: 'PAUSE' });
+    runtime.handleMessage({ type: 'RUN_TO_COMPLETION' });
+    runtime.handleMessage({ type: 'SIMULATE_ERROR', reason: 'test-error' });
+    runtime.dispose();
+
+    expect(received.some((m) => m.type === 'WORKER_READY')).toBe(true);
+    expect(received.some((m) => m.type === 'PONG' && m.requestId === 42)).toBe(true);
+    expect(received.some((m) => m.type === 'SNAPSHOT' && m.snapshot.globalStep === 0)).toBe(true);
+    expect(received.some((m) => m.type === 'SNAPSHOT' && m.snapshot.globalStep === 1)).toBe(true);
+    expect(received.some((m) => m.type === 'SNAPSHOT' && m.isPlaying)).toBe(true);
+    expect(received.some((m) => m.type === 'SNAPSHOT' && m.snapshot.isComplete)).toBe(true);
+    expect(received.some((m) => m.type === 'ERROR' && m.recoverable)).toBe(true);
+  });
 });

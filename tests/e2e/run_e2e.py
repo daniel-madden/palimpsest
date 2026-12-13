@@ -667,6 +667,76 @@ def main() -> int:
 
         run_test("E2E-36", "Production build supports complete first-time user journey", e2e_36)
 
+        # E2E-37: Automatic failover works cleanly when host blocks Web Workers (SecurityError / CSP)
+        def e2e_37() -> str:
+            blocked_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+            blocked_ctx.add_init_script(
+                "window.Worker = function() { throw new DOMException('Worker blocked by CSP/proxy', 'SecurityError'); };"
+            )
+            bp = blocked_ctx.new_page()
+            bp_errs: list[str] = []
+            bp.on("pageerror", lambda e: bp_errs.append(str(e)))
+            bp.goto(BASE_URL, wait_until="networkidle")
+            bp.click("#btn-home-demo")
+            s = wait_step_gt(bp, 2, timeout_ms=8000)
+            # Pause, Step, Finish all work identically in fallback mode
+            bp.click("#btn-transport-play")
+            time.sleep(0.35)
+            paused_step = int(bp.locator("#transport-step-curr").inner_text().strip())
+            bp.click("#btn-transport-step")
+            stepped = wait_step_eq(bp, paused_step + 1)
+            bp.click("#btn-transport-complete")
+            bp.wait_for_function(
+                "() => (document.getElementById('inspector-kicker')?.textContent || '') === 'Completed Experiment'",
+                timeout=10000,
+            )
+            # Diagnostics must transparently report main_thread_fallback
+            bp.click("#btn-top-settings")
+            bp.click("#btn-open-diagnostics")
+            diag_txt = bp.locator("#diagnostics-body").inner_text()
+            assert "main_thread_fallback" in diag_txt, f"Expected fallback transport in diagnostics: {diag_txt}"
+            assert len(bp_errs) == 0, f"Blocked-worker page errors: {bp_errs}"
+            blocked_ctx.close()
+            return f"Blocked Web Worker auto-failed over cleanly (Play→{s}, Step→{stepped}, Completed, Diagnostics=main_thread_fallback)"
+
+        run_test("E2E-37", "Blocked Web Worker environment fails over cleanly with working Play and experiments", e2e_37)
+
+        # E2E-38: Automatic failover recovers when a Web Worker errors asynchronously on startup
+        def e2e_38() -> str:
+            broken_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+            broken_ctx.add_init_script(
+                """
+                window.Worker = class BrokenProxyWorker {
+                  constructor() {
+                    setTimeout(() => {
+                      if (typeof this.onerror === 'function') {
+                        this.onerror({ message: 'Simulated 401/CORS proxy failure loading worker' });
+                      }
+                    }, 30);
+                  }
+                  postMessage() {}
+                  terminate() {}
+                  addEventListener() {}
+                };
+                """
+            )
+            bp = broken_ctx.new_page()
+            bp_errs: list[str] = []
+            bp.on("pageerror", lambda e: bp_errs.append(str(e)))
+            bp.goto(BASE_URL, wait_until="networkidle")
+            bp.click('button[data-nav="preset:first_contact"]')
+            bp.wait_for_function(
+                "() => (document.getElementById('viewport-legend-top')?.textContent || '').includes('Senders (1)')",
+                timeout=6000,
+            )
+            bp.click("#btn-transport-play")
+            s = wait_step_gt(bp, 2, timeout_ms=8000)
+            assert len(bp_errs) == 0, f"Broken-worker page errors: {bp_errs}"
+            broken_ctx.close()
+            return f"Async worker startup failure auto-recovered via fallback (agents rendered, Play advanced to step {s})"
+
+        run_test("E2E-38", "Async worker startup failure auto-recovers cleanly via fallback runtime", e2e_38)
+
         browser.close()
 
     passed = sum(1 for r in results if r.status == "PASS")

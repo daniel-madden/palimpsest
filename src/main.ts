@@ -62,6 +62,7 @@ import type {
   SimulationSpeed,
   WorkerToMainMessage,
 } from './worker/protocol.ts';
+import { SimulationTransport } from './worker/simTransport.ts';
 
 type WorkspaceView =
   | 'home'
@@ -84,9 +85,7 @@ interface ActivityLogItem {
   readonly interaction?: SignalVisualEvent;
 }
 
-const worker = new Worker(new URL('./worker/simWorker.ts', import.meta.url), {
-  type: 'module',
-});
+const worker = new SimulationTransport({ readyTimeoutMs: 1200 });
 
 const resultsStore = new ResultsStore();
 
@@ -799,9 +798,12 @@ function bindPresetLaunchButtons(container: HTMLElement): void {
   });
 }
 
+let lastDemoBannerKey = '';
+
 function renderDemoBanner(): void {
   if (!isDemoActive || activeView !== 'experiment' || reopenedSavedEntry !== null) {
     els.demoBanner.hidden = true;
+    lastDemoBannerKey = '';
     return;
   }
 
@@ -810,7 +812,27 @@ function renderDemoBanner(): void {
   const isFixed = activePreset.id === 'demo_working_comm';
   els.demoBanner.hidden = false;
 
-  if (!snap || snap.globalStep === 0) {
+  const mode = !snap || snap.globalStep === 0 ? 'pre' : !snap.isComplete ? 'run' : 'done';
+  const bannerKey = `${mode}:${activePreset.id}`;
+
+  if (mode === 'run' && lastDemoBannerKey === bannerKey) {
+    // Update only text nodes in-place so the Exit Demo button is never detached mid-click
+    const recent = snap!.liveLearningCurve[snap!.liveLearningCurve.length - 1];
+    const recentStr = recent ? `${(recent.rollingAccuracy * 100).toFixed(1)}%` : 'measuring…';
+    const titleEl = els.demoBanner.querySelector<HTMLElement>('.demo-banner-title');
+    const bodyEl = els.demoBanner.querySelector<HTMLElement>('.demo-banner-body');
+    if (titleEl) {
+      titleEl.textContent = `${isFixed ? 'Positive Control' : 'Introductory Demo'} · Interaction ${snap!.globalStep} / ${computeTotalPlannedSteps(snap!.config)}`;
+    }
+    if (bodyEl) {
+      bodyEl.innerHTML = `Recent accuracy: <strong>${recentStr}</strong> vs. random chance (${chancePct}%). ${isFixed ? 'Predefined mapping demonstrates working signaling.' : 'Watch agents update their Q-tables after matches (+1) and misses (0).'} Pause with Space or click Finish to jump to evaluation.`;
+    }
+    return;
+  }
+
+  lastDemoBannerKey = bannerKey;
+
+  if (mode === 'pre') {
     els.demoBanner.innerHTML = `
       <div class="demo-banner-text">
         <span class="demo-banner-title">${isFixed ? 'Demo A · Fixed-Policy Positive Control (Not Emergent Learning)' : 'Demo B · Experiment 01: First Contact (Learning From Scratch)'}</span>
@@ -820,12 +842,12 @@ function renderDemoBanner(): void {
         <button type="button" class="btn-ghost btn-sm" id="btn-demo-exit">Exit demo</button>
       </div>
     `;
-  } else if (!snap.isComplete) {
-    const recent = snap.liveLearningCurve[snap.liveLearningCurve.length - 1];
+  } else if (mode === 'run') {
+    const recent = snap!.liveLearningCurve[snap!.liveLearningCurve.length - 1];
     const recentStr = recent ? `${(recent.rollingAccuracy * 100).toFixed(1)}%` : 'measuring…';
     els.demoBanner.innerHTML = `
       <div class="demo-banner-text">
-        <span class="demo-banner-title">${isFixed ? 'Positive Control' : 'Introductory Demo'} · Interaction ${snap.globalStep} / ${computeTotalPlannedSteps(snap.config)}</span>
+        <span class="demo-banner-title">${isFixed ? 'Positive Control' : 'Introductory Demo'} · Interaction ${snap!.globalStep} / ${computeTotalPlannedSteps(snap!.config)}</span>
         <span class="demo-banner-body">Recent accuracy: <strong>${recentStr}</strong> vs. random chance (${chancePct}%). ${isFixed ? 'Predefined mapping demonstrates working signaling.' : 'Watch agents update their Q-tables after matches (+1) and misses (0).'} Pause with Space or click Finish to jump to evaluation.</span>
       </div>
       <div class="demo-banner-actions">
@@ -835,8 +857,8 @@ function renderDemoBanner(): void {
   } else {
     const interp = interpretCompletedRun(
       activePreset,
-      snap.completedGenerations,
-      snap.config.agentArchitecture,
+      snap!.completedGenerations,
+      snap!.config.agentArchitecture,
     );
     const nextPreset = activePreset.nextPresetId ? getPresetById(activePreset.nextPresetId) : null;
     els.demoBanner.innerHTML = `
@@ -1425,11 +1447,13 @@ function renderDiagnosticsIfOpen(): void {
   if (els.diagnosticsModal.hidden) return;
   const vp = viewport.getDiagnostics();
   const snap = currentSnapshot;
+  const transportInfo = worker.getInfo();
 
   els.diagnosticsBody.innerHTML = `
     <div class="prop-grid">
       <div class="prop-item"><span class="prop-k">Lifecycle state</span><span class="prop-v mono">${lifecycleState}</span></div>
       <div class="prop-item"><span class="prop-k">Worker connection</span><span class="prop-v mono">${workerConnectionState}</span></div>
+      <div class="prop-item"><span class="prop-k">Execution transport</span><span class="prop-v mono">${transportInfo.mode}</span></div>
       <div class="prop-item"><span class="prop-k">Active experiment</span><span class="prop-v mono">${activePreset.id}</span></div>
       <div class="prop-item"><span class="prop-k">Interaction counter</span><span class="prop-v mono">${snap?.globalStep ?? 0}</span></div>
       <div class="prop-item"><span class="prop-k">Rendered agents</span><span class="prop-v mono">${vp.renderedAgentCount} (${vp.renderedSenderCount}S / ${vp.renderedReceiverCount}R)</span></div>
@@ -1437,7 +1461,7 @@ function renderDiagnosticsIfOpen(): void {
       <div class="prop-item"><span class="prop-k">Last worker message</span><span class="prop-v mono">${lastWorkerMessageType}</span></div>
       <div class="prop-item"><span class="prop-k">Last message time</span><span class="prop-v mono">${lastWorkerMessageAt}</span></div>
       <div class="prop-item"><span class="prop-k">Active loop token</span><span class="prop-v mono">#${lastActiveLoopId}</span></div>
-      <div class="prop-item"><span class="prop-k">Last error</span><span class="prop-v">${lastRecordedError ?? 'None'}</span></div>
+      <div class="prop-item prop-full"><span class="prop-k">Last error / fallback note</span><span class="prop-v">${lastRecordedError ?? transportInfo.fallbackReason ?? 'None'}</span></div>
     </div>
 
     <div class="inspector-subsection">
@@ -1871,7 +1895,7 @@ function renderInspector(forceRebuild = false): void {
       </div>
       <div class="prop-grid">
         <div class="prop-item"><span class="prop-k">Engine version</span><span class="prop-v mono">v${SOFTWARE_VERSION}</span></div>
-        <div class="prop-item"><span class="prop-k">Worker status</span><span class="prop-v mono">${workerConnectionState}</span></div>
+        <div class="prop-item"><span class="prop-k">Worker status</span><span class="prop-v mono">${workerConnectionState === 'connected' && worker.getInfo().mode === 'main_thread_fallback' ? 'fallback (ready)' : workerConnectionState}</span></div>
         <div class="prop-item"><span class="prop-k">Conditions</span><span class="prop-v mono">6 protocols</span></div>
         <div class="prop-item"><span class="prop-k">Self-tests</span><span class="prop-v mono">${ALL_BROWSER_TEST_DEFS.length} checks</span></div>
       </div>
@@ -2353,9 +2377,20 @@ function startComparisonSuite(trials: number, pairedSeeds: boolean): void {
 // Bottom Transport Bar (Spotify-style, strictly read-only progress)
 // ==========================================================================
 
+let lastRenderedPlayIcon: boolean | null = null;
+
 function updateTransportBar(): void {
   const snap = currentSnapshot;
   els.transportExpName.textContent = activePreset.title;
+
+  if (lastRenderedPlayIcon !== isPlaying) {
+    lastRenderedPlayIcon = isPlaying;
+    els.btnTransportPlay.innerHTML = icon(isPlaying ? 'pause' : 'play', 16);
+    els.btnTransportPlay.setAttribute(
+      'aria-label',
+      isPlaying ? 'Pause simulation' : 'Play simulation',
+    );
+  }
 
   if (!snap) {
     els.transportExpSub.textContent = `State: ${lifecycleState}`;
@@ -2375,11 +2410,6 @@ function updateTransportBar(): void {
   els.transportProgressFill.style.width = `${pct}%`;
   els.transportProgressBar.setAttribute('aria-valuenow', String(pct));
 
-  els.btnTransportPlay.innerHTML = icon(isPlaying ? 'pause' : 'play', 16);
-  els.btnTransportPlay.setAttribute(
-    'aria-label',
-    isPlaying ? 'Pause simulation' : 'Play simulation',
-  );
   els.btnTransportPlay.disabled = isSuiteRunning;
   els.btnTransportStep.disabled = isSuiteRunning || snap.isComplete;
   els.btnTransportNextGen.disabled = isSuiteRunning || snap.isComplete;
@@ -2692,6 +2722,7 @@ els.btnClearResults.addEventListener('click', () => {
 
 // Error Recovery Banner Actions
 els.btnErrorRecover.addEventListener('click', () => {
+  worker.ensureHealthy();
   clearErrorBanner();
   initializeExperimentConfig(activeConfig, true);
   renderInspector(true);
@@ -2739,6 +2770,7 @@ els.btnVpFullscreen.addEventListener('click', () => {
 // Bottom Transport Controls (Single consistent location)
 els.btnTransportPlay.addEventListener('click', () => {
   if (isSuiteRunning) return;
+  worker.ensureHealthy();
   if (lifecycleState === 'error') {
     clearErrorBanner();
     initializeExperimentConfig(activeConfig, true);
@@ -2746,7 +2778,7 @@ els.btnTransportPlay.addEventListener('click', () => {
   if (isPlaying) {
     sendToWorker({ type: 'PAUSE' });
   } else {
-    if (currentSnapshot?.isComplete) {
+    if (!currentSnapshot || currentSnapshot.isComplete) {
       initializeExperimentConfig(activeConfig, true);
     }
     const speed = els.transportSpeed.value as SimulationSpeed;
@@ -2756,6 +2788,7 @@ els.btnTransportPlay.addEventListener('click', () => {
 
 els.btnTransportRestart.addEventListener('click', () => {
   if (isSuiteRunning) return;
+  worker.ensureHealthy();
   initializeExperimentConfig(activeConfig, true);
   renderInspector(true);
   updateTransportBar();
@@ -2763,22 +2796,53 @@ els.btnTransportRestart.addEventListener('click', () => {
 
 els.btnTransportStep.addEventListener('click', () => {
   if (isSuiteRunning) return;
+  worker.ensureHealthy();
+  if (!currentSnapshot) {
+    initializeExperimentConfig(activeConfig, true);
+  }
   sendToWorker({ type: 'STEP', count: 1 });
 });
 
 els.btnTransportNextGen.addEventListener('click', () => {
   if (isSuiteRunning) return;
+  worker.ensureHealthy();
+  if (!currentSnapshot) {
+    initializeExperimentConfig(activeConfig, true);
+  }
   sendToWorker({ type: 'RUN_GENERATION' });
 });
 
 els.btnTransportComplete.addEventListener('click', () => {
   if (isSuiteRunning) return;
+  worker.ensureHealthy();
+  if (!currentSnapshot) {
+    initializeExperimentConfig(activeConfig, true);
+  }
   sendToWorker({ type: 'RUN_TO_COMPLETION' });
 });
 
 els.transportSpeed.addEventListener('change', () => {
   const speed = els.transportSpeed.value as SimulationSpeed;
   sendToWorker({ type: 'SET_SPEED', speed });
+});
+
+// Surface any uncaught UI/promise errors cleanly instead of silently freezing
+window.addEventListener('error', (ev) => {
+  const msg = ev.message || 'Unexpected runtime error.';
+  lastRecordedError = msg;
+  if (activeView === 'experiment') {
+    showErrorBanner(msg);
+  }
+  renderDiagnosticsIfOpen();
+});
+
+window.addEventListener('unhandledrejection', (ev) => {
+  const reason = ev.reason instanceof Error ? ev.reason.message : String(ev.reason ?? 'Unhandled promise rejection');
+  lastRecordedError = reason;
+  if (activeView === 'experiment') {
+    showErrorBanner(reason);
+  }
+  renderDiagnosticsIfOpen();
 });
 
 // Global Keyboard Shortcuts (Space: Play/Pause, Escape: Close modals/menus or deselect)
