@@ -186,7 +186,3 @@ palimpsest/
     ├── *.test.ts               # Vitest unit, scientific & integration test specs
     └── e2e/run_e2e.py          # Automated Playwright E2E regression suite (E2E-01..E2E-36)
 ```
-
-## License
-
-MIT
