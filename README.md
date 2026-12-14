@@ -1,8 +1,33 @@
 # PALIMPSEST
 
-**PALIMPSEST** is a lightweight, open-source, browser-based artificial-life signaling laboratory built with TypeScript, Vite, Three.js, and Web Workers.
+**PALIMPSEST** (`v0.2.0`) is a lightweight, open-source, browser-based artificial-life signaling laboratory built with TypeScript, Vite, Three.js, and Web Workers.
 
-It is designed as a **minimum viable scientific laboratory** for investigating emergent symbolic communication, informational inheritance across generational turnover, semantic drift, and reproducible computational experimentation.
+It is designed as a **minimum viable scientific laboratory** for investigating emergent symbolic communication, informational inheritance across generational turnover, semantic drift, and reproducible computational experimentation—without external LLM APIs or heavyweight dependencies.
+
+---
+
+## Quick Start
+
+Requires **Node.js 20+**.
+
+```bash
+# Install dependencies
+npm install
+
+# Start the local development server
+npm run dev
+```
+
+To build and preview the static production bundle (with build-time Content-Security-Policy enabled):
+
+```bash
+npm run build
+npm run preview -- --host 127.0.0.1 --port 4173
+```
+
+Open the URL printed by Vite in your browser. From **Home**, choose **Run the introductory demo** (*First Contact*, genuine untrained learning agents) or **Watch fixed-policy control** (*Known Working Communication*, a predefined positive control), or jump directly to **Custom Laboratory** and **Scientific Self-Tests**.
+
+For a plain-language walkthrough of the interface, see [`HELP.md`](HELP.md) (also integrated inside the app's **Help** workspace).
 
 ---
 
@@ -12,15 +37,27 @@ PALIMPSEST investigates the following empirical question:
 
 > *Do newly initialized, learned-state-reset artificial agents develop measurably different symbolic communication conventions (or different learning dynamics, cross-generational compatibility, and semantic drift) after exposure to interaction records produced by earlier agent populations?*
 
-The simulator makes **no assumption** that informational inheritance improves coordination, preserves ancestral conventions, or outperforms de novo learning across all hyperparameter regimes. Depending on population size, archive capacity, exploration rate, learning rate, and state-space cardinality, experiments can yield **positive, negative, or inconclusive** results.
+The simulator makes **no assumption** that informational inheritance improves coordination, preserves ancestral conventions, or outperforms de novo learning across all hyperparameter regimes. Depending on population size, archive capacity, exposure mode, exploration rate, learning rate, and state-space cardinality, experiments can yield **positive, negative, or inconclusive** results.
+
+### Guided Experiments & Built-In Verification
+
+- **Positive Control — Known Working Communication:** Fixed one-to-one policy demonstrating reliable sender–receiver signaling (`100%` intact, ~`25%` ablated) before testing emergence.
+- **Experiment 01 — First Contact:** Untrained sender and receiver learning from scratch against a `25%` chance baseline.
+- **Experiment 02 — Radio Silence:** Frozen communication-ablation control verifying causal reliance on transmitted symbols.
+- **Experiment 03 — Ancestral Memory:** Multi-generation archive inheritance comparing `no_archive`, `authentic_archive`, and `direct_state_transfer`.
+- **Experiment 04 — Shattered Archives:** Archive perturbation comparing `authentic_archive`, `randomized_archive`, and `partial_deletion`.
+- **Experiment 05 — Custom Laboratory:** Full parameter configuration, regime advisories, sandbox interventions, and locked multi-trial suites across all six conditions.
+- **Scientific Self-Tests:** 12 live in-browser software correctness checks (11 shared directly with Vitest in `src/engine/selfTests.ts` + 1 live browser worker round-trip check).
 
 ---
 
 ## 2. Simulation Architecture
 
-### 2.1 Headless Engine Independence
+### 2.1 Headless Engine Independence & Resilient Transport
 
-All simulation dynamics live in `src/engine/` with zero dependency on `window`, the DOM, Three.js, or graphical frame rate. In the browser, the engine runs inside a dedicated Web Worker (`src/worker/simWorker.ts`). The Three.js isometric viewport (`src/viz/WorldViewport.ts`) and 2D charts (`src/ui/charts.ts`) consume only immutable snapshots and read-only visual event batches; visualization never mutates simulation state or PRNG streams.
+All simulation dynamics live in `src/engine/` with zero dependency on `window`, the DOM, Three.js, `Math.random()`, or graphical frame rate. Engine entry points (`PalimpsestSimulation`, `runLockedExperimentSuite`) strictly validate all inputs via `validateConfig()` and throw `ConfigValidationError` on out-of-range parameters rather than silently clamping.
+
+In the browser, `SimulationTransport` (`src/worker/simTransport.ts`) runs `SimRuntime` inside an inline bundled IIFE Web Worker (`src/worker/simWorker.ts?worker&inline`) with pre-ready message queuing and automatic failover to an asynchronous main-thread `SimRuntime` if a host blocks Web Workers. The Three.js isometric viewport (`src/viz/WorldViewport.ts`) and 2D charts (`src/ui/charts.ts`) consume only immutable snapshots and read-only visual event batches; visualization never mutates simulation state or PRNG streams.
 
 ### 2.2 Referential Signaling Game & Tabular Learning
 
@@ -49,11 +86,17 @@ At each generation boundary $g \to g+1$:
 
 - The concluding generation undergoes frozen evaluation ($\varepsilon = 0$, no Q-table updates) and records its tail interaction buffer (up to `archiveCapacity` episodes) as `(state, symbol, receiverAction, reward)`.
 - Under all conditions except `direct_state_transfer`, brand-new `SenderAgent` and `ReceiverAgent` instances are allocated with fresh IDs and all Q-table entries reset strictly to `initialQValue`.
-- If an archive bundle is provided, the new generation completes `archiveExposureSteps` archive updates before live signaling begins.
+- If an archive bundle is provided, the new generation completes either `archiveExposureSteps` updates (replaying retained records if fewer, under default `archiveExposureMode = 'fixed_updates'`) or $\min(\text{archiveExposureSteps}, \text{retainedRecordCount})$ updates with zero replay (under `archiveExposureMode = 'single_pass'`) before live signaling begins.
 
 ### 2.5 Separate Observational Subsystem
 
-`ObservationalSubsystem` (`src/engine/observer.ts`) records ground-truth observations, per-generation metrics, genealogy lineage, and sandbox interventions strictly as a one-way tap; agents have no read access to it.
+`ObservationalSubsystem` (`src/engine/observer.ts`) records ground-truth observations, per-generation metrics, genealogy lineage, and sandbox interventions strictly as a one-way tap; agents have no read access to it. Raw per-step observations are capped in memory at `MAX_RAW_OBSERVATIONS = 50,000` to prevent browser OOM on long runs; whenever the cap is exceeded, `rawObservationsTruncated` and `rawObservationsDropped` are recorded in snapshots/exports and surfaced visibly in the export UI and diagnostics while aggregate generation metrics remain exact.
+
+### 2.6 Security Hardening
+
+- All dynamic UI HTML rendering routes through `src/ui/safeHtml.ts` (`html` auto-escaping tagged template, explicit `raw()` for static icons, and prototype-safe `safeLabel()`).
+- Persisted `localStorage` entries are strictly validated on load by `isValidSavedResultEntry()` (`src/ui/resultsStore.ts`), dropping tampered or schema-invalid payloads.
+- Production builds inject a build-only `Content-Security-Policy` meta tag via `vite.config.ts` (`default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; connect-src 'self'`).
 
 ---
 
@@ -71,7 +114,7 @@ At each generation boundary $g \to g+1$:
 ### Control Interpretation & Recommended Future Controls
 
 - **`randomized_archive` vs. `no_archive`:** Treat `randomized_archive` as a matched-exposure *misleading-information* control (not a neutral zero-information control); negative early-training contrasts relative to `no_archive` reflect interference from contradictory reinforced tuples.
-- **`partial_deletion` & `archiveExposureMode`:** Always report `archiveExposureMode`, `uniqueArchiveRecordsExposed`, and `archiveReplayFactor` alongside `archiveRecordCount` (retained records). Under `fixed_updates`, deletion primarily increases replay factor rather than reducing gradient/Q updates; `single_pass` isolates record-count reduction directly.
+- **`partial_deletion` & `archiveExposureMode`:** Always report `archiveExposureMode`, `uniqueArchiveRecordsExposed`, and `archiveReplayFactor` alongside `archiveRecordCount` (retained records). Under `fixed_updates`, deletion primarily increases replay factor rather than reducing Q-updates; `single_pass` isolates record-count reduction directly.
 - **`unrelated_archive`:** Separates generic warm-start speedup (coherence of any well-formed signaling archive) from lineage-specific convention inheritance (compatibility with and similarity to the actual ancestral population).
 - **Recommended future control (not implemented):** A *compute-matched extra-practice control* (giving `no_archive` descendants additional live interaction steps equal to `archiveExposureSteps`) would isolate offline historical-record exposure from extra total Q-updates without introducing misleading tuples.
 
@@ -121,6 +164,11 @@ At each generation boundary $g \to g+1$:
    Frozen evaluation repeated on identical target-state sequences with the delivered channel symbol replaced by a uniform random symbol, reporting `ablatedAccuracy` and `ablationDelta = evalAccuracy - ablatedAccuracy`.
    *Limitation*: Confirms absence of unintended leakage during evaluation; does not independently verify archive-phase bugs, which are tested via dedicated unit tests.
 
+8. **Convergence Flag & Paired/Unpaired Condition Contrasts**
+   - **Convergence (`converged`, `convergedFraction`)**: A generation/trial is flagged converged when frozen evaluation accuracy meets $\text{chance} + 0.7 \cdot (\min(1, |M|/|S|) - \text{chance})$. Suite results surface an under-trained regime banner if any condition falls below `80%` trial convergence.
+   - **Condition Contrasts (`computePairedContrasts`)**: Compares each non-reference condition against the reference condition (`no_archive` by default) across `postGenEarlyAccuracy`, `postGenLearningAUC`, `finalEvalAccuracy`, and `postGenCompatibilityPrev`, reporting $n$, mean difference, SD, SE, Cohen's $d_z$ (paired) or pooled-SD Cohen's $d$ (unpaired), and deterministic 95% percentile bootstrap CIs (2,000 resamples derived from `suiteConfig.baseSeed`).
+   *Limitation*: Small trial counts (e.g., $n = 2\text{--}3$) produce coarse bootstrap intervals; increase `trialsPerCondition` before drawing inferential conclusions.
+
 ---
 
 ## 5. Known Limitations
@@ -150,14 +198,14 @@ PALIMPSEST is intentionally scoped as a lightweight, transparent signaling labor
 # Install dependencies
 npm install
 
-# Run automated unit & integration tests (Vitest — 14 files, 75 tests)
+# Type-check strict TypeScript (noUncheckedIndexedAccess enabled)
+npm run typecheck
+
+# Run automated unit, security & integration tests (Vitest — 14 files, 75 tests)
 npm test
 
-# Run tests with V8 coverage report
+# Run tests with V8 coverage report (src/engine: 95.99% statements)
 npm run test:coverage
-
-# Type-check strict TypeScript
-npm run typecheck
 
 # Start local development server
 npm run dev
@@ -185,6 +233,8 @@ npm run test:e2e
 ```text
 palimpsest/
 ├── index.html                  # Accessible desktop scientific studio shell
+├── vite.config.ts              # Vite build config + build-time CSP plugin
+├── vitest.config.ts            # Vitest & V8 coverage configuration
 ├── HELP.md                     # Standalone plain-language user documentation
 ├── CHANGELOG.md                # Release notes & schema version history
 ├── AUDIT.md                    # Complete functional audit & control inventory
