@@ -72,6 +72,13 @@ export const CONDITION_DESCRIPTIONS: Record<ExperimentalCondition, string> = {
 export type AgentArchitecture = 'tabular_q' | 'fixed_optimal_policy';
 
 /**
+ * Archive exposure budget semantics:
+ * - 'fixed_updates': apply `archiveExposureSteps` updates (replaying retained records if fewer).
+ * - 'single_pass': apply `min(archiveExposureSteps, retainedRecordCount)` updates with zero replay.
+ */
+export type ArchiveExposureMode = 'fixed_updates' | 'single_pass';
+
+/**
  * Execution phase within a generation lifecycle.
  */
 export type SimulationPhase =
@@ -80,6 +87,20 @@ export type SimulationPhase =
   | 'training'
   | 'evaluation'
   | 'complete';
+
+/**
+ * Non-blocking regime advisory warning returned by `diagnoseConfig()`.
+ */
+export interface ConfigAdvisory {
+  readonly code:
+    | 'large_state_short_training'
+    | 'high_initial_q'
+    | 'high_learning_rate'
+    | 'tiny_archive_capacity';
+  readonly field: keyof SimulationConfig;
+  readonly severity: 'warning';
+  readonly message: string;
+}
 
 /**
  * Full reproducible simulation configuration.
@@ -98,6 +119,7 @@ export interface SimulationConfig {
   evaluationStepsPerGen: number;
   archiveCapacity: number;
   archiveExposureSteps: number;
+  archiveExposureMode: ArchiveExposureMode;
   archiveDeletionFraction: number;
   learningRate: number;
   archiveLearningRate: number;
@@ -120,6 +142,7 @@ export const DEFAULT_CONFIG: SimulationConfig = {
   evaluationStepsPerGen: 400,
   archiveCapacity: 240,
   archiveExposureSteps: 240,
+  archiveExposureMode: 'fixed_updates',
   archiveDeletionFraction: 0.5,
   learningRate: 0.18,
   archiveLearningRate: 0.18,
@@ -312,6 +335,12 @@ export interface GenerationMetrics {
   /** Retained records in the archive delivered to this generation. */
   readonly archiveRecordCount: number;
   readonly archiveExposureApplied: number;
+  /** Number of distinct retained archive records read at least once during exposure. */
+  readonly uniqueArchiveRecordsExposed: number;
+  /** Ratio archiveExposureApplied / uniqueArchiveRecordsExposed (0 if none exposed; 1.0 under single_pass). */
+  readonly archiveReplayFactor: number;
+  /** Whether evalAccuracy met convergence criterion: chance + 0.7 * (min(1, |M|/|S|) - chance). */
+  readonly converged: boolean;
   readonly distribution: SymbolMeaningDistribution;
   /** Modal symbol per state, or UNOBSERVED_MODAL_SYMBOL (-1) if state had 0 eval samples. */
   readonly senderModalSymbols: number[];
@@ -398,6 +427,7 @@ export interface ExperimentSuiteConfig {
 export interface ConditionAggregateStats {
   readonly condition: ExperimentalCondition;
   readonly trialCount: number;
+  readonly convergedFraction: number | null;
   readonly finalEvalAccuracyMean: number | null;
   readonly finalEvalAccuracySD: number | null;
   readonly finalAblatedAccuracyMean: number | null;
@@ -417,12 +447,40 @@ export interface ConditionAggregateStats {
 }
 
 /**
+ * Metrics evaluated in paired/unpaired condition contrasts against a reference condition.
+ */
+export type ContrastMetricKey =
+  | 'postGenEarlyAccuracy'
+  | 'postGenLearningAUC'
+  | 'finalEvalAccuracy'
+  | 'postGenCompatibilityPrev';
+
+/**
+ * Statistical contrast comparing one experimental condition against a reference condition
+ * (default `no_archive`) with deterministic 95% percentile bootstrap CI.
+ */
+export interface ConditionContrast {
+  readonly condition: ExperimentalCondition;
+  readonly referenceCondition: ExperimentalCondition;
+  readonly metric: ContrastMetricKey;
+  readonly paired: boolean;
+  readonly n: number;
+  readonly meanDiff: number | null;
+  readonly sdDiff: number | null;
+  readonly seDiff: number | null;
+  readonly cohensDz: number | null;
+  readonly ci95Low: number | null;
+  readonly ci95High: number | null;
+}
+
+/**
  * One completed trial inside a locked experiment suite.
  */
 export interface ExperimentTrialResult {
   readonly trialIndex: number;
   readonly seed: number;
   readonly condition: ExperimentalCondition;
+  readonly converged: boolean;
   readonly generations: GenerationMetrics[];
 }
 
@@ -435,6 +493,7 @@ export interface ExperimentSuiteResult {
   readonly suiteConfig: ExperimentSuiteConfig;
   readonly trials: ExperimentTrialResult[];
   readonly aggregates: ConditionAggregateStats[];
+  readonly contrasts: ConditionContrast[];
 }
 
 /**

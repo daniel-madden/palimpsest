@@ -5,8 +5,11 @@
  * See README.md for formal derivations and methodological limitations.
  */
 
+import { SeededPRNG } from './prng.ts';
 import type {
   ConditionAggregateStats,
+  ConditionContrast,
+  ContrastMetricKey,
   ExperimentalCondition,
   ExperimentTrialResult,
   InteractionObservation,
@@ -419,6 +422,30 @@ export function meanAndSD(values: readonly number[]): { mean: number; sd: number
 }
 
 /**
+ * Compute the convergence threshold for a given (numStates, numSymbols) signaling game:
+ *   ceiling   = min(1, numSymbols / numStates)
+ *   chance    = 1 / numStates
+ *   threshold = chance + 0.7 * (ceiling - chance)
+ */
+export function computeConvergenceThreshold(numStates: number, numSymbols: number): number {
+  const chance = computeChanceBaseline(numStates);
+  const ceiling = numStates > 0 ? Math.min(1, numSymbols / numStates) : 0;
+  return chance + 0.7 * (ceiling - chance);
+}
+
+/**
+ * Determine whether a generation's frozen evaluation accuracy meets the convergence criterion.
+ */
+export function isConverged(
+  evalAccuracy: number,
+  numStates: number,
+  numSymbols: number,
+): boolean {
+  const threshold = computeConvergenceThreshold(numStates, numSymbols);
+  return evalAccuracy >= threshold - 1e-12;
+}
+
+/**
  * Aggregate multi-trial locked experiment results by condition.
  * Post-generation metrics average strictly over generations g >= 1 (where inheritance
  * applies); when a run has only 1 generation (g = 0), post-generation stats are null.
@@ -438,8 +465,12 @@ export function aggregateSuiteResults(
     const postGenCompat: number[] = [];
     const postGenSim: number[] = [];
     const postGenDrift: number[] = [];
+    let convergedCount = 0;
 
     for (const trial of condTrials) {
+      if (trial.converged) {
+        convergedCount += 1;
+      }
       const gens = trial.generations;
       if (gens.length === 0) continue;
       const last = gens[gens.length - 1]!;
@@ -491,6 +522,7 @@ export function aggregateSuiteResults(
     return {
       condition,
       trialCount: condTrials.length,
+      convergedFraction: condTrials.length > 0 ? convergedCount / condTrials.length : null,
       finalEvalAccuracyMean: accStats ? accStats.mean : null,
       finalEvalAccuracySD: accStats ? accStats.sd : null,
       finalAblatedAccuracyMean: ablStats ? ablStats.mean : null,
@@ -509,4 +541,241 @@ export function aggregateSuiteResults(
       postGenSemanticDriftStepSD: driftStats ? driftStats.sd : null,
     };
   });
+}
+
+export const CONTRAST_METRIC_KEYS: readonly ContrastMetricKey[] = [
+  'postGenEarlyAccuracy',
+  'postGenLearningAUC',
+  'finalEvalAccuracy',
+  'postGenCompatibilityPrev',
+] as const;
+
+export const CONTRAST_METRIC_LABELS: Record<ContrastMetricKey, string> = {
+  postGenEarlyAccuracy: 'Post-Gen Early Accuracy',
+  postGenLearningAUC: 'Post-Gen Learning AUC',
+  finalEvalAccuracy: 'Final Eval Accuracy',
+  postGenCompatibilityPrev: 'Prev-Gen Compatibility',
+};
+
+function extractTrialContrastMetric(
+  trial: ExperimentTrialResult,
+  metric: ContrastMetricKey,
+): number | null {
+  const gens = trial.generations;
+  if (gens.length === 0) return null;
+  if (metric === 'finalEvalAccuracy') {
+    return gens[gens.length - 1]!.evalAccuracy;
+  }
+  const postGens = gens.filter((g) => g.generation >= 1);
+  if (postGens.length === 0) return null;
+  if (metric === 'postGenEarlyAccuracy') {
+    return postGens.reduce((s, g) => s + g.earlyTrainingAccuracy, 0) / postGens.length;
+  }
+  if (metric === 'postGenLearningAUC') {
+    return postGens.reduce((s, g) => s + g.learningEfficiencyAUC, 0) / postGens.length;
+  }
+  const compatVals = postGens
+    .map((g) => g.compatibilityWithPrev)
+    .filter((v): v is number => v !== null);
+  if (compatVals.length === 0) return null;
+  return compatVals.reduce((a, b) => a + b, 0) / compatVals.length;
+}
+
+function percentileSorted(sorted: readonly number[], p: number): number {
+  if (sorted.length === 0) return 0;
+  if (sorted.length === 1) return sorted[0]!;
+  const idx = p * (sorted.length - 1);
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  const frac = idx - lo;
+  return sorted[lo]! * (1 - frac) + sorted[hi]! * frac;
+}
+
+function sampleVariance(values: readonly number[], mean: number): number {
+  if (values.length < 2) return 0;
+  let sumSq = 0;
+  for (let i = 0; i < values.length; i++) {
+    const d = values[i]! - mean;
+    sumSq += d * d;
+  }
+  return sumSq / (values.length - 1);
+}
+
+/**
+ * Compute paired (when `pairedSeeds === true`) or unpaired (when `pairedSeeds === false`)
+ * contrasts for every non-reference condition against `referenceCondition` (defaulting to
+ * `'no_archive'` if present, otherwise the first condition in `conditions`).
+ *
+ * Computes n, mean difference (condition - reference), SD, SE, Cohen's dz (paired) or
+ * pooled-SD Cohen's d (unpaired), and a deterministic 95% percentile bootstrap CI using
+ * `bootstrapSamples` resamples (default 2000) driven by `SeededPRNG` derived from `baseSeed`.
+ */
+export function computePairedContrasts(params: {
+  conditions: readonly ExperimentalCondition[];
+  trials: readonly ExperimentTrialResult[];
+  pairedSeeds: boolean;
+  baseSeed: number;
+  referenceCondition?: ExperimentalCondition;
+  bootstrapSamples?: number;
+}): ConditionContrast[] {
+  const { conditions, trials, pairedSeeds, baseSeed, bootstrapSamples = 2000 } = params;
+  if (conditions.length < 2) return [];
+
+  const referenceCondition =
+    params.referenceCondition && conditions.includes(params.referenceCondition)
+      ? params.referenceCondition
+      : conditions.includes('no_archive')
+        ? 'no_archive'
+        : conditions[0]!;
+
+  const refTrials = trials.filter((t) => t.condition === referenceCondition);
+  const contrasts: ConditionContrast[] = [];
+
+  for (const condition of conditions) {
+    if (condition === referenceCondition) continue;
+    const condTrials = trials.filter((t) => t.condition === condition);
+
+    for (const metric of CONTRAST_METRIC_KEYS) {
+      const rng = SeededPRNG.fromDerived(
+        baseSeed,
+        `contrast_bootstrap:${referenceCondition}:${condition}:${metric}`,
+      );
+
+      if (pairedSeeds) {
+        const refByTrial = new Map<number, number>();
+        for (const rt of refTrials) {
+          const v = extractTrialContrastMetric(rt, metric);
+          if (v !== null) refByTrial.set(rt.trialIndex, v);
+        }
+        const diffs: number[] = [];
+        for (const ct of condTrials) {
+          const condVal = extractTrialContrastMetric(ct, metric);
+          const refVal = refByTrial.get(ct.trialIndex);
+          if (condVal !== null && refVal !== undefined) {
+            diffs.push(condVal - refVal);
+          }
+        }
+        const n = diffs.length;
+        if (n === 0) {
+          contrasts.push({
+            condition,
+            referenceCondition,
+            metric,
+            paired: true,
+            n: 0,
+            meanDiff: null,
+            sdDiff: null,
+            seDiff: null,
+            cohensDz: null,
+            ci95Low: null,
+            ci95High: null,
+          });
+          continue;
+        }
+        const meanDiff = diffs.reduce((a, b) => a + b, 0) / n;
+        let sdDiff: number | null = null;
+        let seDiff: number | null = null;
+        let cohensDz: number | null = null;
+        if (n >= 2) {
+          sdDiff = Math.sqrt(sampleVariance(diffs, meanDiff));
+          seDiff = sdDiff / Math.sqrt(n);
+          cohensDz = sdDiff > EPS ? meanDiff / sdDiff : null;
+        }
+        const bootMeans = new Array<number>(bootstrapSamples);
+        for (let b = 0; b < bootstrapSamples; b++) {
+          let sum = 0;
+          for (let i = 0; i < n; i++) {
+            sum += diffs[rng.nextInt(n)]!;
+          }
+          bootMeans[b] = sum / n;
+        }
+        bootMeans.sort((a, b) => a - b);
+        contrasts.push({
+          condition,
+          referenceCondition,
+          metric,
+          paired: true,
+          n,
+          meanDiff,
+          sdDiff,
+          seDiff,
+          cohensDz,
+          ci95Low: percentileSorted(bootMeans, 0.025),
+          ci95High: percentileSorted(bootMeans, 0.975),
+        });
+      } else {
+        const xs: number[] = [];
+        const ys: number[] = [];
+        for (const ct of condTrials) {
+          const v = extractTrialContrastMetric(ct, metric);
+          if (v !== null) xs.push(v);
+        }
+        for (const rt of refTrials) {
+          const v = extractTrialContrastMetric(rt, metric);
+          if (v !== null) ys.push(v);
+        }
+        const n = Math.min(xs.length, ys.length);
+        if (xs.length === 0 || ys.length === 0) {
+          contrasts.push({
+            condition,
+            referenceCondition,
+            metric,
+            paired: false,
+            n: 0,
+            meanDiff: null,
+            sdDiff: null,
+            seDiff: null,
+            cohensDz: null,
+            ci95Low: null,
+            ci95High: null,
+          });
+          continue;
+        }
+        const meanX = xs.reduce((a, b) => a + b, 0) / xs.length;
+        const meanY = ys.reduce((a, b) => a + b, 0) / ys.length;
+        const meanDiff = meanX - meanY;
+        let sdDiff: number | null = null;
+        let seDiff: number | null = null;
+        let cohensDz: number | null = null;
+        if (xs.length >= 2 && ys.length >= 2) {
+          const varX = sampleVariance(xs, meanX);
+          const varY = sampleVariance(ys, meanY);
+          const pooledSD = Math.sqrt(
+            ((xs.length - 1) * varX + (ys.length - 1) * varY) / (xs.length + ys.length - 2),
+          );
+          sdDiff = Math.sqrt(varX + varY);
+          seDiff = Math.sqrt(varX / xs.length + varY / ys.length);
+          cohensDz = pooledSD > EPS ? meanDiff / pooledSD : null;
+        }
+        const bootMeans = new Array<number>(bootstrapSamples);
+        for (let b = 0; b < bootstrapSamples; b++) {
+          let sumX = 0;
+          for (let i = 0; i < xs.length; i++) {
+            sumX += xs[rng.nextInt(xs.length)]!;
+          }
+          let sumY = 0;
+          for (let i = 0; i < ys.length; i++) {
+            sumY += ys[rng.nextInt(ys.length)]!;
+          }
+          bootMeans[b] = sumX / xs.length - sumY / ys.length;
+        }
+        bootMeans.sort((a, b) => a - b);
+        contrasts.push({
+          condition,
+          referenceCondition,
+          metric,
+          paired: false,
+          n,
+          meanDiff,
+          sdDiff,
+          seDiff,
+          cohensDz,
+          ci95Low: percentileSorted(bootMeans, 0.025),
+          ci95High: percentileSorted(bootMeans, 0.975),
+        });
+      }
+    }
+  }
+
+  return contrasts;
 }

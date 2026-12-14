@@ -255,3 +255,51 @@ export function exportMetricsToCSV(bundle: ReproducibleExportBundle): string {
 
   return rows.join('\n') + '\n';
 }
+
+/**
+ * Serialize paired/unpaired suite contrasts against the reference condition into RFC-4180 CSV.
+ */
+export function exportContrastsToCSV(suite: ExperimentSuiteResult): string {
+  const headers = [
+    'software_version',
+    'schema_version',
+    'suite_base_seed',
+    'paired_seeds',
+    'condition',
+    'reference_condition',
+    'metric',
+    'paired',
+    'n',
+    'mean_diff',
+    'sd_diff',
+    'se_diff',
+    'cohens_dz',
+    'ci95_low',
+    'ci95_high',
+  ];
+
+  const rows: string[] = [headers.map(escapeCsvCell).join(',')];
+
+  for (const c of suite.contrasts) {
+    const vals: (string | number | null)[] = [
+      suite.softwareVersion,
+      suite.schemaVersion,
+      suite.suiteConfig.baseSeed,
+      suite.suiteConfig.pairedSeeds ? 'true' : 'false',
+      c.condition,
+      c.referenceCondition,
+      c.metric,
+      c.paired ? 'true' : 'false',
+      c.n,
+      c.meanDiff,
+      c.sdDiff,
+      c.seDiff,
+      c.cohensDz,
+      c.ci95Low,
+      c.ci95High,
+    ];
+    rows.push(vals.map(escapeCsvCell).join(','));
+  }
+
+  return rows.join('\n') + '\n';
+}

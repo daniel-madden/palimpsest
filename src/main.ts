@@ -25,12 +25,14 @@
  */
 
 import './styles/lab.css';
+import { CONTRAST_METRIC_LABELS } from './engine/metrics.ts';
+import { exportContrastsToCSV } from './engine/observer.ts';
 import {
   SELF_TEST_DEFINITIONS,
   WORKER_SELF_TEST_DEFINITION,
   type SelfTestResult,
 } from './engine/selfTests.ts';
-import { validateConfig } from './engine/simulation.ts';
+import { diagnoseConfig, validateConfig } from './engine/simulation.ts';
 import {
   ALL_CONDITIONS,
   CONDITION_DESCRIPTIONS,
@@ -38,6 +40,8 @@ import {
   CONDITION_SHORT_LABELS,
   SOFTWARE_VERSION,
   type AgentArchitecture,
+  type ArchiveExposureMode,
+  type ConfigAdvisory,
   type ExperimentalCondition,
   type ExperimentMode,
   type ExperimentSuiteResult,
@@ -309,10 +313,18 @@ function computeTotalPlannedSteps(cfg: SimulationConfig): number {
     cfg.condition === 'unrelated_archive' ||
     (cfg.condition === 'partial_deletion' && cfg.archiveDeletionFraction < 1);
   const archiveGens = Math.max(0, cfg.generations - 1);
-  return (
-    cfg.generations * cfg.trainingStepsPerGen +
-    (archiveActive ? archiveGens * cfg.archiveExposureSteps : 0)
-  );
+  const bufferedPerGen = Math.min(cfg.archiveCapacity, cfg.trainingStepsPerGen);
+  const retainedEst =
+    cfg.condition === 'partial_deletion'
+      ? Math.max(0, Math.round(bufferedPerGen * (1 - cfg.archiveDeletionFraction)))
+      : bufferedPerGen;
+  const perGenExposure =
+    cfg.archiveExposureMode === 'single_pass'
+      ? Math.min(cfg.archiveExposureSteps, retainedEst)
+      : retainedEst > 0
+        ? cfg.archiveExposureSteps
+        : 0;
+  return cfg.generations * cfg.trainingStepsPerGen + (archiveActive ? archiveGens * perGenExposure : 0);
 }
 
 function formatPct(val: number | null): string {
@@ -996,6 +1008,15 @@ function renderExperimentResultsSubtab(): void {
     els.expSuiteContainer.hidden = false;
     renderSuiteComparisonChart(els.chartSuite, suiteToShow);
     els.expSuiteTable.innerHTML = buildSuiteTableHTML(suiteToShow);
+    els.expSuiteTable
+      .querySelector('#btn-export-contrasts-csv')
+      ?.addEventListener('click', () => {
+        triggerDownload(
+          `palimpsest_contrasts_s${suiteToShow.suiteConfig.baseSeed}.csv`,
+          exportContrastsToCSV(suiteToShow),
+          'text/csv;charset=utf-8',
+        );
+      });
   } else {
     els.expSuiteContainer.hidden = true;
   }
@@ -1009,11 +1030,86 @@ function buildSuiteTableHTML(suite: ExperimentSuiteResult): string {
       ? `${(mean * 100).toFixed(1)}% ± ${(s * 100).toFixed(1)}%`
       : `${mean.toFixed(3)} ± ${s.toFixed(3)}`;
   };
+  const fmtSigned = (v: number | null, digits = 3, pct = false) => {
+    if (v === null) return '—';
+    const sign = v > 0 ? '+' : '';
+    return pct ? `${sign}${(v * 100).toFixed(1)}pp` : `${sign}${v.toFixed(digits)}`;
+  };
+
+  const lowConvConditions = suite.aggregates.filter(
+    (a) => a.convergedFraction !== null && a.convergedFraction < 0.8,
+  );
+  const underTrainedBanner =
+    lowConvConditions.length > 0
+      ? `<div id="suite-undertrained-banner" class="dirty-notice" role="status" style="margin: 8px 0 10px;">
+          <strong>Under-trained regime advisory:</strong>
+          ${lowConvConditions
+            .map(
+              (a) =>
+                `${CONDITION_SHORT_LABELS[a.condition]} (${Math.round((a.convergedFraction ?? 0) * 100)}% converged)`,
+            )
+            .join(', ')}
+          fell below the 80% trial convergence threshold. Consider increasing training steps per generation before drawing strong condition comparisons.
+        </div>`
+      : '';
+
+  const contrasts = suite.contrasts ?? [];
+  const contrastsSection =
+    contrasts.length > 0
+      ? `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 0 6px;">
+        <div class="block-head" style="margin:0;">
+          ${suite.suiteConfig.pairedSeeds ? 'Paired' : 'Unpaired'} contrasts vs. ${CONDITION_SHORT_LABELS[contrasts[0]!.referenceCondition]} (95% bootstrap CI, 2,000 resamples)
+        </div>
+        <button type="button" class="btn-secondary btn-sm" id="btn-export-contrasts-csv">
+          ${icon('download', 13)} Contrasts CSV
+        </button>
+      </div>
+      <table class="data-table" id="exp-contrasts-table">
+        <thead>
+          <tr>
+            <th>Condition vs. Ref</th>
+            <th>Metric</th>
+            <th>n</th>
+            <th>Mean Diff</th>
+            <th>SD</th>
+            <th>SE</th>
+            <th>Cohen’s dz</th>
+            <th>95% Bootstrap CI</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${contrasts
+            .map((c) => {
+              const ciStr =
+                c.ci95Low !== null && c.ci95High !== null
+                  ? `[${fmtSigned(c.ci95Low, 3, true)}, ${fmtSigned(c.ci95High, 3, true)}]`
+                  : '—';
+              return `
+                <tr>
+                  <td>${CONDITION_SHORT_LABELS[c.condition]} − ${CONDITION_SHORT_LABELS[c.referenceCondition]}</td>
+                  <td>${CONTRAST_METRIC_LABELS[c.metric]}</td>
+                  <td class="mono">${c.n}</td>
+                  <td class="mono">${fmtSigned(c.meanDiff, 3, true)}</td>
+                  <td class="mono">${c.sdDiff !== null ? `${(c.sdDiff * 100).toFixed(1)}pp` : '—'}</td>
+                  <td class="mono">${c.seDiff !== null ? `${(c.seDiff * 100).toFixed(1)}pp` : '—'}</td>
+                  <td class="mono">${c.cohensDz !== null ? c.cohensDz.toFixed(2) : '—'}</td>
+                  <td class="mono">${ciStr}</td>
+                </tr>
+              `;
+            })
+            .join('')}
+        </tbody>
+      </table>
+    `
+      : '';
 
   return `
+    ${underTrainedBanner}
     <p class="muted-note" style="margin: 10px 0 8px;">
       Base seed ${suite.suiteConfig.baseSeed} · ${suite.suiteConfig.trialsPerCondition} independent trials/condition ·
       Paired seeds: ${suite.suiteConfig.pairedSeeds ? 'Yes' : 'No'} ·
+      Exposure mode: ${suite.suiteConfig.baseConfig.archiveExposureMode} ·
       Values report Mean ± 1 sample SD across trials.
     </p>
     <table class="data-table">
@@ -1021,6 +1117,7 @@ function buildSuiteTableHTML(suite: ExperimentSuiteResult): string {
         <tr>
           <th>Condition</th>
           <th>Trials</th>
+          <th>Converged</th>
           <th>Final Acc</th>
           <th>Ablated</th>
           <th>Post-Gen Early</th>
@@ -1037,6 +1134,7 @@ function buildSuiteTableHTML(suite: ExperimentSuiteResult): string {
           <tr>
             <td>${CONDITION_SHORT_LABELS[a.condition]}</td>
             <td class="mono">${a.trialCount}</td>
+            <td class="mono">${a.convergedFraction !== null ? `${Math.round(a.convergedFraction * 100)}%` : '—'}</td>
             <td class="mono">${pm(a.finalEvalAccuracyMean, a.finalEvalAccuracySD, true)}</td>
             <td class="mono">${pm(a.finalAblatedAccuracyMean, a.finalAblatedAccuracySD, true)}</td>
             <td class="mono">${pm(a.postGenEarlyAccuracyMean, a.postGenEarlyAccuracySD, true)}</td>
@@ -1050,6 +1148,7 @@ function buildSuiteTableHTML(suite: ExperimentSuiteResult): string {
           .join('')}
       </tbody>
     </table>
+    ${contrastsSection}
   `;
 }
 
@@ -1673,6 +1772,14 @@ function buildConfigurationFormHTML(cfg: SimulationConfig, openAdvancedByDefault
             ${errHtml('archiveExposureSteps')}
           </div>
           <div class="inspector-field">
+            <label class="field-label" for="insp-arch-mode">Exposure mode</label>
+            <select id="insp-arch-mode" class="ui-select ${invCls('archiveExposureMode')}">
+              <option value="fixed_updates" ${cfg.archiveExposureMode === 'fixed_updates' ? 'selected' : ''}>Fixed updates (replay)</option>
+              <option value="single_pass" ${cfg.archiveExposureMode === 'single_pass' ? 'selected' : ''}>Single pass (no replay)</option>
+            </select>
+            ${errHtml('archiveExposureMode')}
+          </div>
+          <div class="inspector-field">
             <label class="field-label" for="insp-del">Deletion fraction</label>
             <input id="insp-del" type="number" class="ui-input mono ${invCls('archiveDeletionFraction')}" min="0" max="1" step="0.05" value="${cfg.archiveDeletionFraction}" />
             ${errHtml('archiveDeletionFraction')}
@@ -1692,6 +1799,11 @@ function buildConfigurationFormHTML(cfg: SimulationConfig, openAdvancedByDefault
             <input id="insp-eps" type="number" class="ui-input mono ${invCls('explorationRate')}" min="0" max="1" step="0.02" value="${cfg.explorationRate}" />
             ${errHtml('explorationRate')}
           </div>
+          <div class="inspector-field">
+            <label class="field-label" for="insp-init-q">Initial Q-value</label>
+            <input id="insp-init-q" type="number" class="ui-input mono ${invCls('initialQValue')}" min="0" max="1" step="0.05" value="${cfg.initialQValue}" />
+            ${errHtml('initialQValue')}
+          </div>
         </div>
 
         <div class="field-grid-2">
@@ -1708,6 +1820,10 @@ function buildConfigurationFormHTML(cfg: SimulationConfig, openAdvancedByDefault
         </div>
       </div>
     </details>
+
+    <div id="insp-config-advisories" role="status" aria-live="polite" ${diagnoseConfig(cfg).length === 0 ? 'hidden' : ''}>
+      ${renderConfigAdvisoriesHTML(diagnoseConfig(cfg))}
+    </div>
 
     <div class="action-row" style="margin-top:6px;">
       <button type="button" class="btn-primary btn-sm" id="btn-insp-apply">
@@ -1728,6 +1844,16 @@ function buildConfigurationFormHTML(cfg: SimulationConfig, openAdvancedByDefault
     </div>
     ${replayBanner.state !== 'idle' ? `<div class="inline-status ${replayBanner.state === 'ok' ? 'ok' : replayBanner.state === 'err' ? 'err' : ''}">${replayBanner.text}</div>` : ''}
   `;
+}
+
+function renderConfigAdvisoriesHTML(advisories: readonly ConfigAdvisory[]): string {
+  if (advisories.length === 0) return '';
+  return advisories
+    .map(
+      (a) =>
+        `<div class="dirty-notice config-advisory" data-advisory-code="${a.code}" style="margin-top:6px;"><strong>Advisory:</strong> ${escapeHtml(a.message)}</div>`,
+    )
+    .join('');
 }
 
 function bindConfigurationFormEvents(): void {
@@ -1755,15 +1881,21 @@ function bindConfigurationFormEvents(): void {
       evaluationStepsPerGen: valNum('insp-eval'),
       archiveCapacity: valNum('insp-arch-cap'),
       archiveExposureSteps: valNum('insp-arch-exp'),
+      archiveExposureMode: valStr(
+        'insp-arch-mode',
+        activeConfig.archiveExposureMode,
+      ) as ArchiveExposureMode,
       archiveDeletionFraction: valNum('insp-del'),
       learningRate: valNum('insp-lr'),
       archiveLearningRate: valNum('insp-arch-lr'),
       explorationRate: valNum('insp-eps'),
+      initialQValue: valNum('insp-init-q'),
     };
   };
 
-  // Mark pending edits cleanly and surface live notice when user modifies any config field
+  // Mark pending edits cleanly and surface live notice & regime advisories when user edits fields
   const dirtyNotice = els.inspectorBody.querySelector<HTMLElement>('#insp-dirty-notice');
+  const advisoriesHost = els.inspectorBody.querySelector<HTMLElement>('#insp-config-advisories');
   const condSelect = els.inspectorBody.querySelector<HTMLSelectElement>('#insp-condition');
   const condDesc = els.inspectorBody.querySelector<HTMLElement>('#insp-condition-desc');
   condSelect?.addEventListener('change', () => {
@@ -1778,6 +1910,12 @@ function bindConfigurationFormEvents(): void {
     const markDirty = () => {
       configHasPendingEdits = true;
       if (dirtyNotice) dirtyNotice.hidden = false;
+      if (advisoriesHost) {
+        const candidate = readForm();
+        const advisories = diagnoseConfig(candidate);
+        advisoriesHost.hidden = advisories.length === 0;
+        advisoriesHost.innerHTML = renderConfigAdvisoriesHTML(advisories);
+      }
     };
     el.addEventListener('input', markDirty);
     el.addEventListener('change', markDirty);
@@ -2277,6 +2415,11 @@ function renderActiveCompletedInspector(snap: SimulationSnapshot): void {
       <div class="action-row">
         <button type="button" class="btn-primary btn-sm" id="btn-done-json">${icon('download', 13)} JSON</button>
         <button type="button" class="btn-secondary btn-sm" id="btn-done-csv">${icon('download', 13)} CSV</button>
+        ${
+          currentSuiteResult
+            ? `<button type="button" class="btn-secondary btn-sm" id="btn-done-contrasts-csv">${icon('download', 13)} Contrasts CSV</button>`
+            : ''
+        }
       </div>
     </div>
 
@@ -2293,6 +2436,9 @@ function renderActiveCompletedInspector(snap: SimulationSnapshot): void {
   });
   els.inspectorBody.querySelector('#btn-done-csv')?.addEventListener('click', () => {
     sendToWorker({ type: 'REQUEST_EXPORT', format: 'csv' });
+  });
+  els.inspectorBody.querySelector('#btn-done-contrasts-csv')?.addEventListener('click', () => {
+    sendToWorker({ type: 'REQUEST_EXPORT', format: 'contrasts_csv' });
   });
   els.inspectorBody.querySelector('#btn-done-suite')?.addEventListener('click', () => {
     startComparisonSuite(activePreset.comparisonSuite?.trialsPerCondition ?? 3, true);
@@ -2319,8 +2465,8 @@ function renderCompletedResultInspector(entry: SavedResultEntry): void {
       <div class="inspector-subsection">
         <div class="subsection-title">Statistical summary</div>
         <p class="inspector-copy">
-          Reports sample Mean ± 1 SD across ${sr.suiteConfig.trialsPerCondition} independent trials per condition.
-          Use the CSV export for formal external statistical analysis.
+          Reports sample Mean ± 1 SD across ${sr.suiteConfig.trialsPerCondition} independent trials per condition,
+          plus paired/unpaired contrasts with 95% percentile bootstrap CIs.
         </p>
       </div>
       <div class="action-row">
@@ -2329,6 +2475,7 @@ function renderCompletedResultInspector(entry: SavedResultEntry): void {
       <div class="action-row">
         <button type="button" class="btn-secondary btn-sm" id="btn-saved-json">${icon('download', 13)} JSON</button>
         <button type="button" class="btn-secondary btn-sm" id="btn-saved-csv">${icon('download', 13)} CSV</button>
+        <button type="button" class="btn-secondary btn-sm" id="btn-saved-contrasts-csv">${icon('download', 13)} Contrasts CSV</button>
       </div>
     `;
   } else {
@@ -2380,6 +2527,17 @@ function renderCompletedResultInspector(entry: SavedResultEntry): void {
       resultsStore.exportCSV(entry),
       'text/csv;charset=utf-8',
     );
+  });
+
+  els.inspectorBody.querySelector('#btn-saved-contrasts-csv')?.addEventListener('click', () => {
+    const csv = resultsStore.exportContrastsCSV(entry);
+    if (csv) {
+      triggerDownload(
+        `palimpsest_contrasts_${entry.presetId}_s${entry.suiteResult?.suiteConfig.baseSeed ?? entry.config.seed}.csv`,
+        csv,
+        'text/csv;charset=utf-8',
+      );
+    }
   });
 }
 

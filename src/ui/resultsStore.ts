@@ -5,7 +5,7 @@
  * side-by-side comparison of compatible runs, and genuine JSON/CSV export.
  */
 
-import { exportMetricsToCSV } from '../engine/observer.ts';
+import { exportContrastsToCSV, exportMetricsToCSV } from '../engine/observer.ts';
 import {
   EXPORT_SCHEMA_VERSION,
   SOFTWARE_VERSION,
@@ -133,6 +133,11 @@ export class ResultsStore {
 
   public exportCSV(entry: SavedResultEntry): string {
     return exportMetricsToCSV(this.buildExportBundle(entry));
+  }
+
+  public exportContrastsCSV(entry: SavedResultEntry): string | null {
+    if (!entry.suiteResult) return null;
+    return exportContrastsToCSV(entry.suiteResult);
   }
 
   private load(): SavedResultEntry[] {

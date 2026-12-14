@@ -8,7 +8,7 @@
  * (e.g., strict CSP, cross-origin proxy, or sandboxed preview iframe).
  */
 
-import { exportMetricsToCSV } from '../engine/observer.ts';
+import { exportContrastsToCSV, exportMetricsToCSV } from '../engine/observer.ts';
 import { runAllSelfTests } from '../engine/selfTests.ts';
 import {
   PalimpsestSimulation,
@@ -402,6 +402,24 @@ export class SimRuntime {
         }
 
         case 'REQUEST_EXPORT': {
+          if (msg.format === 'contrasts_csv') {
+            if (!this.lastSuiteResult) {
+              this.post({
+                type: 'ERROR',
+                message: 'No completed multi-trial suite results available for contrasts CSV export.',
+                recoverable: true,
+              });
+              break;
+            }
+            const stamp = `palimpsest_contrasts_s${this.lastSuiteResult.suiteConfig.baseSeed}`;
+            this.post({
+              type: 'EXPORT_READY',
+              format: 'contrasts_csv',
+              filename: `${stamp}.csv`,
+              content: exportContrastsToCSV(this.lastSuiteResult),
+            });
+            break;
+          }
           const bundle = this.sim.buildExportBundle(
             this.sim.config.mode === 'locked_experiment' ? this.lastSuiteResult : null,
           );

@@ -41,7 +41,7 @@ export type MainToWorkerMessage =
   | { type: 'RUN_SUITE'; suiteConfig: ExperimentSuiteConfig }
   | { type: 'VERIFY_REPLAY'; config: SimulationConfig }
   | { type: 'RUN_SELF_TESTS' }
-  | { type: 'REQUEST_EXPORT'; format: 'json' | 'csv' }
+  | { type: 'REQUEST_EXPORT'; format: 'json' | 'csv' | 'contrasts_csv' }
   | { type: 'SIMULATE_ERROR'; reason: string };
 
 export type WorkerToMainMessage =
@@ -95,7 +95,7 @@ export type WorkerToMainMessage =
     }
   | {
       type: 'EXPORT_READY';
-      format: 'json' | 'csv';
+      format: 'json' | 'csv' | 'contrasts_csv';
       filename: string;
       content: string;
       bundle?: ReproducibleExportBundle;

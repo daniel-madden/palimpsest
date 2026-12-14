@@ -37,7 +37,9 @@ import {
   computeConventionSimilarityAndDrift,
   computeLearningEfficiency,
   computeModalSymbols,
+  computePairedContrasts,
   computeSymbolMeaningDistribution,
+  isConverged,
 } from './metrics.ts';
 import { ObservationalSubsystem } from './observer.ts';
 import { SeededPRNG } from './prng.ts';
@@ -47,6 +49,7 @@ import {
   SOFTWARE_VERSION,
   type ArchiveBundle,
   type ArchiveRecord,
+  type ConfigAdvisory,
   type ConfigValidationResult,
   type ExperimentalCondition,
   type ExperimentSuiteConfig,
@@ -150,6 +153,14 @@ export function validateConfig(raw: SimulationConfig): ConfigValidationResult {
     errors.agentArchitecture = 'Unsupported agent policy architecture.';
   }
 
+  if (
+    raw.archiveExposureMode !== 'fixed_updates' &&
+    raw.archiveExposureMode !== 'single_pass'
+  ) {
+    errors.archiveExposureMode =
+      'Archive exposure mode must be "fixed_updates" or "single_pass".';
+  }
+
   for (const [key, spec] of Object.entries(CONFIG_BOUNDS)) {
     const val = raw[key as keyof typeof CONFIG_BOUNDS];
     if (typeof val !== 'number' || !Number.isFinite(val)) {
@@ -166,6 +177,52 @@ export function validateConfig(raw: SimulationConfig): ConfigValidationResult {
     errors,
     sanitized: sanitizeConfig(raw),
   };
+}
+
+/**
+ * Return non-blocking regime advisory warnings for configurations that are
+ * scientifically valid to run but prone to under-training, instability, or sparse archives.
+ */
+export function diagnoseConfig(config: SimulationConfig): ConfigAdvisory[] {
+  const advisories: ConfigAdvisory[] = [];
+
+  if (config.numStates >= 7 && config.trainingStepsPerGen < 3000) {
+    advisories.push({
+      code: 'large_state_short_training',
+      field: 'trainingStepsPerGen',
+      severity: 'warning',
+      message: `With ${config.numStates} target states and ${config.trainingStepsPerGen} training steps/gen (< 3,000), populations are often under-trained and may not converge.`,
+    });
+  }
+
+  if (config.initialQValue >= 0.95) {
+    advisories.push({
+      code: 'high_initial_q',
+      field: 'initialQValue',
+      severity: 'warning',
+      message: `Initial Q-value (${config.initialQValue.toFixed(2)} >= 0.95) is strongly optimistic and can delay unlearning of mismatched conventions.`,
+    });
+  }
+
+  if (config.learningRate >= 0.8) {
+    advisories.push({
+      code: 'high_learning_rate',
+      field: 'learningRate',
+      severity: 'warning',
+      message: `High learning rate (${config.learningRate.toFixed(2)} >= 0.80) can cause Q-values to oscillate between competing symbol mappings.`,
+    });
+  }
+
+  if (config.archiveCapacity < 20) {
+    advisories.push({
+      code: 'tiny_archive_capacity',
+      field: 'archiveCapacity',
+      severity: 'warning',
+      message: `Small archive capacity (${config.archiveCapacity} < 20 records) may omit target states from ancestral records.`,
+    });
+  }
+
+  return advisories;
 }
 
 /**
@@ -189,6 +246,8 @@ export function sanitizeConfig(raw: SimulationConfig): SimulationConfig {
     evaluationStepsPerGen: clampInt(raw.evaluationStepsPerGen, 20, 4000),
     archiveCapacity: clampInt(raw.archiveCapacity, 10, 4000),
     archiveExposureSteps: clampInt(raw.archiveExposureSteps, 0, 4000),
+    archiveExposureMode:
+      raw.archiveExposureMode === 'single_pass' ? 'single_pass' : 'fixed_updates',
     archiveDeletionFraction: clampFloat(raw.archiveDeletionFraction, 0, 1),
     learningRate: clampFloat(raw.learningRate, 0.005, 1.0),
     archiveLearningRate: clampFloat(raw.archiveLearningRate, 0.005, 1.0),
@@ -325,6 +384,7 @@ export class PalimpsestSimulation {
   private activeArchive: ArchiveBundle | null = null;
   private archiveExposureIndex = 0;
   private shuffledArchiveOrder: number[] = [];
+  private exposedArchiveRecordKeys = new Set<string>();
 
   // Current generation training telemetry & archive capture buffer
   private currentTrainingRewards: number[] = [];
@@ -521,15 +581,20 @@ export class PalimpsestSimulation {
         clamped,
         rng,
       );
+      const newExposureBudget =
+        this.config.archiveExposureMode === 'single_pass'
+          ? Math.min(this.activeArchive.exposureStepBudget, retained.length)
+          : this.activeArchive.exposureStepBudget;
       this.activeArchive = {
         ...this.activeArchive,
         retainedRecordCount: retained.length,
+        exposureStepBudget: newExposureBudget,
         deletionFractionApplied: actualDeletionFraction,
         records: retained,
         metadataNote: `${this.activeArchive.metadataNote} [Sandbox deletion ${(actualDeletionFraction * 100).toFixed(0)}%]`,
       };
       this.shuffledArchiveOrder = this.buildArchiveOrder(retained.length);
-      if (retained.length === 0) {
+      if (retained.length === 0 || this.archiveExposureIndex >= newExposureBudget) {
         // NOTE: Advance generationStartGlobalStep so training learningCurve globalSteps
         // remain strictly monotonic after premature archive exhaustion.
         this.phase = 'training';
@@ -733,6 +798,7 @@ export class PalimpsestSimulation {
     }
 
     const record = archive.records[this.shuffledArchiveOrder[orderPos]!]!;
+    this.exposedArchiveRecordKeys.add(`${record.sourceGeneration}:${record.stepIndex}`);
     const senderIdx = this.archiveExposureIndex % this.population.senders.length;
     const receiverIdx = this.archiveExposureIndex % this.population.receivers.length;
     const sender = this.population.senders[senderIdx]!;
@@ -1009,6 +1075,16 @@ export class PalimpsestSimulation {
 
     const evalAccuracy = computeAccuracy(stdEval.observations);
     const ablatedAccuracy = computeAccuracy(ablEval.observations);
+    const uniqueArchiveRecordsExposed = this.exposedArchiveRecordKeys.size;
+    const archiveReplayFactor =
+      uniqueArchiveRecordsExposed > 0
+        ? this.archiveExposureIndex / uniqueArchiveRecordsExposed
+        : 0;
+    const converged = isConverged(
+      evalAccuracy,
+      this.config.numStates,
+      this.config.numSymbols,
+    );
 
     const metrics: GenerationMetrics = {
       generation: this.generation,
@@ -1039,6 +1115,9 @@ export class PalimpsestSimulation {
       statesComparedFounder,
       archiveRecordCount: this.activeArchive ? this.activeArchive.retainedRecordCount : 0,
       archiveExposureApplied: this.archiveExposureIndex,
+      uniqueArchiveRecordsExposed,
+      archiveReplayFactor,
+      converged,
       distribution,
       senderModalSymbols,
       learningCurve,
@@ -1143,6 +1222,7 @@ export class PalimpsestSimulation {
     this.generation = nextGen;
     this.generationStep = 0;
     this.archiveExposureIndex = 0;
+    this.exposedArchiveRecordKeys.clear();
     this.currentTrainingRewards = [];
     this.currentArchiveBuffer = [];
     this.rollingWindowSum = 0;
@@ -1258,10 +1338,12 @@ export function runLockedExperimentSuite(
 
       const sim = new PalimpsestSimulation(trialConfig);
       const generations = sim.runToCompletion();
+      const finalGen = generations.length > 0 ? generations[generations.length - 1]! : null;
       trials.push({
         trialIndex: t,
         seed: trialSeed,
         condition,
+        converged: finalGen ? finalGen.converged : false,
         generations,
       });
 
@@ -1271,6 +1353,12 @@ export function runLockedExperimentSuite(
   }
 
   const aggregates = aggregateSuiteResults(suiteConfig.conditions, trials);
+  const contrasts = computePairedContrasts({
+    conditions: suiteConfig.conditions,
+    trials,
+    pairedSeeds: suiteConfig.pairedSeeds,
+    baseSeed: suiteConfig.baseSeed,
+  });
 
   return {
     softwareVersion: SOFTWARE_VERSION,
@@ -1278,6 +1366,7 @@ export function runLockedExperimentSuite(
     suiteConfig,
     trials,
     aggregates,
+    contrasts,
   };
 }
 

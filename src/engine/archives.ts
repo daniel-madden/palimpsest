@@ -85,6 +85,21 @@ export function applyPartialDeletion(
 }
 
 /**
+ * Resolve the effective archive exposure step budget according to `archiveExposureMode`:
+ * - 'fixed_updates': always apply `config.archiveExposureSteps` updates (replaying retained records if fewer).
+ * - 'single_pass': apply at most `min(config.archiveExposureSteps, retainedCount)` updates with no replay.
+ */
+export function resolveExposureBudget(retainedCount: number, config: SimulationConfig): number {
+  if (retainedCount <= 0 || config.archiveExposureSteps <= 0) {
+    return 0;
+  }
+  if (config.archiveExposureMode === 'single_pass') {
+    return Math.min(config.archiveExposureSteps, retainedCount);
+  }
+  return config.archiveExposureSteps;
+}
+
+/**
  * Build the ArchiveBundle delivered to generation `targetGeneration` given the
  * condition, authentic ancestral records, and optional unrelated population records.
  */
@@ -130,10 +145,10 @@ export function prepareArchiveBundle(params: {
         sourceGeneration,
         originalRecordCount: authenticRecords.length,
         retainedRecordCount: authenticRecords.length,
-        exposureStepBudget: authenticRecords.length > 0 ? config.archiveExposureSteps : 0,
+        exposureStepBudget: resolveExposureBudget(authenticRecords.length, config),
         deletionFractionApplied: 0,
         records: authenticRecords.slice(),
-        metadataNote: `Verbatim interaction archive from Generation ${sourceGeneration}.`,
+        metadataNote: `Verbatim interaction archive from Generation ${sourceGeneration} (${config.archiveExposureMode}).`,
       };
 
     case 'randomized_archive': {
@@ -143,11 +158,11 @@ export function prepareArchiveBundle(params: {
         sourceGeneration,
         originalRecordCount: authenticRecords.length,
         retainedRecordCount: randomized.length,
-        exposureStepBudget: randomized.length > 0 ? config.archiveExposureSteps : 0,
+        exposureStepBudget: resolveExposureBudget(randomized.length, config),
         deletionFractionApplied: 0,
         records: randomized,
         metadataNote:
-          'Matched-exposure negative control: symbol column shuffled across records to destroy state-symbol MI.',
+          `Matched-exposure misleading-information control (${config.archiveExposureMode}): symbol column shuffled across records to destroy state-symbol MI.`,
       };
     }
 
@@ -158,11 +173,11 @@ export function prepareArchiveBundle(params: {
         sourceGeneration,
         originalRecordCount: source.length,
         retainedRecordCount: source.length,
-        exposureStepBudget: source.length > 0 ? config.archiveExposureSteps : 0,
+        exposureStepBudget: resolveExposureBudget(source.length, config),
         deletionFractionApplied: 0,
         records: source.slice(),
         metadataNote:
-          'Authentic interaction archive produced by an independent unrelated population trained under a separate derived seed.',
+          `Authentic interaction archive produced by an independent unrelated population trained under a separate derived seed (${config.archiveExposureMode}).`,
       };
     }
 
@@ -177,10 +192,10 @@ export function prepareArchiveBundle(params: {
         sourceGeneration,
         originalRecordCount: authenticRecords.length,
         retainedRecordCount: retained.length,
-        exposureStepBudget: retained.length > 0 ? config.archiveExposureSteps : 0,
+        exposureStepBudget: resolveExposureBudget(retained.length, config),
         deletionFractionApplied: actualDeletionFraction,
         records: retained,
-        metadataNote: `Partial archive erasure: ${(actualDeletionFraction * 100).toFixed(1)}% of ancestral records deleted prior to exposure.`,
+        metadataNote: `Partial archive erasure (${config.archiveExposureMode}): ${(actualDeletionFraction * 100).toFixed(1)}% of ancestral records deleted prior to exposure.`,
       };
     }
   }

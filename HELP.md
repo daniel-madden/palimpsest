@@ -38,12 +38,13 @@ No programming, AI, or reinforcement-learning background is required to run expe
 |---|---|---|
 | **1. No Inherited Archive** | De novo baseline | Complete memory reset; zero archive exposure. |
 | **2. Authentic Ancestral Archive** | Primary test | Complete reset followed by learning from verbatim parent interaction records. |
-| **3. Randomized Archive** | Matched-exposure control | Ancestral symbols shuffled across records; preserves exposure count and reward marginals while destroying signal-meaning structure. |
-| **4. Unrelated Population Archive** | Specificity control | Verbatim records from an independent population trained under a separate seed. |
-| **5. Partial Archive Deletion** | Degradation test | Deterministically erases a configured fraction of ancestral records before exposure. |
+| **3. Randomized Archive** | Misleading-information control | Ancestral symbols are shuffled across records; preserves exposure count and reward marginals while destroying signal-meaning structure. Because scrambled symbols remain paired with positive rewards, this is a **misleading-information control** (it can reduce early accuracy below *No Archive*), not a neutral baseline. |
+| **4. Unrelated Population Archive** | Specificity control | Verbatim records from an independent population trained under a separate seed. Separates generic **learning speedup** from lineage-specific **convention inheritance** (parent compatibility and low drift). |
+| **5. Partial Archive Deletion** | Degradation test | Deterministically erases a configured fraction of ancestral records before exposure. Under `fixed_updates` (default), surviving records are replayed to fill the step budget, masking deletion until very high erasure; use `single_pass` exposure mode to eliminate replay and test record-count loss directly. |
 | **6. Direct Learned-State Transfer** | Positive control | Deep-copies parent Q-tables directly without resetting. |
 
-- **Configuring Parameters:** Every supported parameter (seed, states, symbols, senders, receivers, generations, training/eval steps, archive capacity/exposure/deletion, learning rate `α`, exploration `ε`, policy architecture, Sandbox vs. Locked mode) can be configured in **Custom Laboratory** (or duplicated there from any guided preset via **Open in Custom Lab**). Invalid values display inline validation messages rather than being silently ignored.
+- **Recommended Future Control (Not Implemented):** A *compute-matched extra-practice control* (granting `no_archive` agents extra live training steps equal to the archive exposure budget) would isolate offline archive reading from total update count without misleading tuples.
+- **Configuring Parameters:** Every supported parameter (seed, states, symbols, senders, receivers, generations, training/eval steps, archive capacity/exposure/exposure mode/deletion, learning rates `α` & `α_arch`, exploration `ε`, initial Q-value, policy architecture, Sandbox vs. Locked mode) can be configured in **Custom Laboratory** (or duplicated there from any guided preset via **Open in Custom Lab**). Invalid values display inline validation messages; risky regimes display non-blocking advisory warnings.
 - **Communication Ablation:** Every generation is automatically re-tested under frozen policies with delivered symbols replaced by uniform random symbols to verify empirically whether the channel causally drives accuracy.
 
 ---

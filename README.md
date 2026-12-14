@@ -63,15 +63,22 @@ At each generation boundary $g \to g+1$:
 |---|---|---|---|
 | 1 | `no_archive` | De novo negative baseline | Complete learned-state reset; zero archive exposure. |
 | 2 | `authentic_archive` | Primary experimental condition | Complete reset followed by exposure to verbatim interaction records from Generation $g-1$. |
-| 3 | `randomized_archive` | Matched-exposure negative control | Complete reset followed by exposure to ancestral records whose symbol column is randomly permuted, preserving exact record count, state marginal, symbol marginal, and reward distribution while destroying $I(S; M)$. |
-| 4 | `unrelated_archive` | Specificity / convention control | Complete reset followed by exposure to authentic records produced by an independent population trained under a separate derived seed. |
-| 5 | `partial_deletion` | Degradation perturbation | Deterministic erasure of `archiveDeletionFraction` of authentic ancestral records prior to exposure. |
+| 3 | `randomized_archive` | Misleading-information control (matched exposure) | Complete reset followed by exposure to ancestral records whose symbol column is randomly permuted, preserving exact record count, state marginal, symbol marginal, and reward distribution while destroying $I(S; M)$. **Important:** Because positive rewards (`r = 1`) are paired with scrambled symbols, `randomized_archive` acts as a *misleading-information* control that can actively pull Q-values toward inconsistent mappings and reduce early accuracy below `no_archive`; it is **not** a neutral baseline. |
+| 4 | `unrelated_archive` | Specificity / convention control | Complete reset followed by exposure to authentic records produced by an independent population trained under a separate derived seed. Because the archive encodes a coherent but *different* emergent convention, comparing `authentic_archive` against `unrelated_archive` separates general learning-speedup effects from true convention inheritance (compatibility & low semantic drift with the parent population). |
+| 5 | `partial_deletion` | Degradation perturbation | Deterministic erasure of `archiveDeletionFraction` of authentic ancestral records prior to exposure. Under `archiveExposureMode = 'fixed_updates'` (default), the fixed update budget replays surviving records so partial deletion is largely masked until severe erasure ($\gtrsim 95\%$); switch to `archiveExposureMode = 'single_pass'` to cap updates at $\min(\text{archiveExposureSteps}, \text{retained records})$ with zero replay (`archiveReplayFactor = 1.0`). |
 | 6 | `direct_state_transfer` | Positive control | Bypasses reset and archive mediation by deep-copying ancestral Q-tables directly into the new generation. |
+
+### Control Interpretation & Recommended Future Controls
+
+- **`randomized_archive` vs. `no_archive`:** Treat `randomized_archive` as a matched-exposure *misleading-information* control (not a neutral zero-information control); negative early-training contrasts relative to `no_archive` reflect interference from contradictory reinforced tuples.
+- **`partial_deletion` & `archiveExposureMode`:** Always report `archiveExposureMode`, `uniqueArchiveRecordsExposed`, and `archiveReplayFactor` alongside `archiveRecordCount` (retained records). Under `fixed_updates`, deletion primarily increases replay factor rather than reducing gradient/Q updates; `single_pass` isolates record-count reduction directly.
+- **`unrelated_archive`:** Separates generic warm-start speedup (coherence of any well-formed signaling archive) from lineage-specific convention inheritance (compatibility with and similarity to the actual ancestral population).
+- **Recommended future control (not implemented):** A *compute-matched extra-practice control* (giving `no_archive` descendants additional live interaction steps equal to `archiveExposureSteps`) would isolate offline historical-record exposure from extra total Q-updates without introducing misleading tuples.
 
 ### Sandbox vs. Locked Experiments
 
 - **SANDBOX** mode allows interactive stepping, playback, live parameter changes, and logged interventions (delete 25% of archive, scramble archive, force turnover).
-- **LOCKED EXPERIMENT** mode disables mid-run parameter mutation and sandbox interventions, supports multi-trial randomized suites across selected conditions, and offers **paired seeds** (each trial $t$ derives an identical Generation-0 founder and identical live environmental state sequences across conditions so divergence begins strictly at generational transmission).
+- **LOCKED EXPERIMENT** mode disables mid-run parameter mutation and sandbox interventions, supports multi-trial randomized suites across selected conditions, computes deterministic paired/unpaired contrasts with 95% percentile bootstrap CIs (2,000 resamples), and offers **paired seeds** (each trial $t$ derives an identical Generation-0 founder and identical live environmental state sequences across conditions so divergence begins strictly at generational transmission).
 
 ---
 

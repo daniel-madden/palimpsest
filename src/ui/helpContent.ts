@@ -59,13 +59,14 @@ Q_R(m, ŝ) ← Q_R(m, ŝ) + α · (r − Q_R(m, ŝ))</code></pre>
       <ul>
         <li><strong>1. No Inherited Archive (Negative Baseline):</strong> Complete memory reset; descendants learn from scratch.</li>
         <li><strong>2. Authentic Ancestral Archive:</strong> Complete memory reset followed by learning from verbatim interaction records produced by the preceding generation.</li>
-        <li><strong>3. Randomized Archive (Matched-Exposure Control):</strong> Ancestral symbols are shuffled across records so the exact exposure count and reward distribution remain matched while signal-meaning structure is destroyed.</li>
-        <li><strong>4. Unrelated Population Archive:</strong> Verbatim records from an independent population trained on a separate random seed.</li>
-        <li><strong>5. Partial Archive Deletion:</strong> Deterministically removes a configured fraction of ancestral records prior to exposure.</li>
+        <li><strong>3. Randomized Archive (Misleading-Information Control):</strong> Ancestral symbols are shuffled across records so exposure count and reward marginals stay matched while signal-meaning structure is destroyed. Because positive rewards remain paired with scrambled symbols, this is a <em>misleading-information control</em> (it can reduce early accuracy below de novo), not a neutral baseline.</li>
+        <li><strong>4. Unrelated Population Archive (Specificity Control):</strong> Verbatim records from an independent population trained on a separate random seed. Separates generic learning speedup from true convention inheritance (compatibility with the parent population).</li>
+        <li><strong>5. Partial Archive Deletion:</strong> Deterministically removes a configured fraction of ancestral records prior to exposure. Under <code>fixed_updates</code> (default), surviving records are replayed to fill the exposure budget, masking deletion until extreme erasure; switch to <code>single_pass</code> mode to cap updates at retained record count with no replay.</li>
         <li><strong>6. Direct Learned-State Transfer (Positive Control):</strong> Copies ancestral Q-tables directly without resetting, contrasting direct weight inheritance with archive-mediated learning.</li>
       </ul>
+      <p class="muted-note"><strong>Recommended future control (not implemented):</strong> A <em>compute-matched extra-practice control</em> giving de novo agents extra live training steps equal to the archive exposure budget.</p>
       <h4>Random seeds &amp; paired trials</h4>
-      <p>Every random choice uses a deterministic seedable generator. Re-running the same seed and settings reproduces identical numbers. In multi-trial suites with <strong>Paired Seeds</strong> enabled, all compared conditions share the exact same Generation 0 founder and environmental sequence so differences arise strictly from the inheritance condition.</p>
+      <p>Every random choice uses a deterministic seedable generator. Re-running the same seed and settings reproduces identical numbers. In multi-trial suites with <strong>Paired Seeds</strong> enabled, all compared conditions share the exact same Generation 0 founder and environmental sequence so differences arise strictly from the inheritance condition, and PALIMPSEST reports paired contrasts with deterministic 95% percentile bootstrap confidence intervals.</p>
       <h4>Communication ablation</h4>
       <p>At the end of every generation, PALIMPSEST automatically re-evaluates the frozen agents while replacing transmitted symbols with uniform random symbols. If accuracy collapses to the chance baseline, this confirms agents were genuinely relying on the channel.</p>
       <h4>Sandbox vs. Locked Experiments</h4>
