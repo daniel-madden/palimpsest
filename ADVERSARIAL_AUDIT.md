@@ -2,7 +2,7 @@
 
 **Audit Date:** 2026-12-13  
 **Reviewer Persona:** Adversarial Principal / Staff Systems & Scientific Software Engineer  
-**Target Codebase:** `/home/antigravity/palimpsest` (`v0.1.0`)
+**Target Codebase:** `.` (`palimpsest`, `v0.1.0` -> `v0.2.0`)
 
 ---
 

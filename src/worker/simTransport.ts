@@ -35,13 +35,15 @@ export class SimulationTransport {
   private pendingQueue: MainToWorkerMessage[] = [];
   private readyTimeout: ReturnType<typeof setTimeout> | null = null;
   private readonly readyTimeoutMs: number;
+  private readonly workerFactory: () => Worker;
 
   public onmessage: ((event: MessageEvent<WorkerToMainMessage>) => void) | null = null;
   public onerror: ((err: { message: string }) => void) | null = null;
   public onmessageerror: (() => void) | null = null;
 
-  constructor(options: { readyTimeoutMs?: number } = {}) {
+  constructor(options: { readyTimeoutMs?: number; workerFactory?: () => Worker } = {}) {
     this.readyTimeoutMs = options.readyTimeoutMs ?? 1200;
+    this.workerFactory = options.workerFactory ?? (() => new InlineSimWorker());
     this.startWorker();
   }
 
@@ -121,7 +123,7 @@ export class SimulationTransport {
     }
 
     try {
-      const w = new InlineSimWorker();
+      const w = this.workerFactory();
       this.worker = w;
       this.mode = 'dedicated_worker';
       this.fallbackReason = null;

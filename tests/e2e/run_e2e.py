@@ -745,6 +745,202 @@ def main() -> int:
 
         run_test("E2E-38", "Async worker startup failure auto-recovers cleanly via fallback runtime", e2e_38)
 
+        # E2E-39..43: Phase 1-5 feature verification in a fresh browser context
+        p5_ctx = browser.new_context(viewport={"width": 1280, "height": 800}, accept_downloads=True)
+        p5_page = p5_ctx.new_page()
+        p5_page.on("console", lambda m: console_errors.append(f"[p5] {m.text}") if m.type == "error" else None)
+        p5_page.on("pageerror", lambda e: page_errors.append(f"[p5] {e}"))
+        p5_page.goto(BASE_URL, wait_until="domcontentloaded")
+        p5_page.wait_for_selector('button[data-nav="preset:custom_lab"]')
+
+        def e2e_39() -> str:
+            p5_page.click('button[data-nav="preset:custom_lab"]')
+            p5_page.wait_for_selector("#insp-states")
+            p5_page.fill("#insp-states", "8")
+            p5_page.fill("#insp-train", "500")
+            p5_page.fill("#insp-lr", "0.85")
+            p5_page.fill("#insp-init-q", "0.96")
+            p5_page.fill("#insp-arch-cap", "15")
+            p5_page.wait_for_selector("#insp-config-advisories:not([hidden])")
+            codes = p5_page.evaluate(
+                "() => Array.from(document.querySelectorAll('.config-advisory')).map(e => e.dataset.advisoryCode)"
+            )
+            for req in ("large_state_short_training", "high_learning_rate", "high_initial_q", "tiny_archive_capacity"):
+                assert req in codes, f"Missing advisory {req} in {codes}"
+            # Advisories are non-blocking: Apply + Step must succeed
+            p5_page.click("#btn-insp-apply")
+            p5_page.wait_for_function(
+                "() => (document.getElementById('viewport-legend-top')?.textContent || '').includes('States (8)')",
+                timeout=5000,
+            )
+            p5_page.click("#btn-transport-step")
+            s = wait_step_eq(p5_page, 1)
+            assert s == 1
+            return f"All 4 non-blocking config advisories surfaced ({', '.join(codes)}) and run executed to step {s}"
+
+        run_test("E2E-39", "Configuration regime advisories appear live without blocking execution", e2e_39)
+
+        def e2e_40() -> str:
+            p5_page.click('button[data-nav="preset:custom_lab"]')
+            p5_page.wait_for_selector("#insp-arch-mode")
+            p5_page.select_option("#insp-condition", "partial_deletion")
+            p5_page.fill("#insp-gens", "2")
+            p5_page.fill("#insp-train", "200")
+            p5_page.fill("#insp-eval", "40")
+            p5_page.fill("#insp-arch-cap", "200")
+            p5_page.fill("#insp-arch-exp", "200")
+            p5_page.select_option("#insp-arch-mode", "single_pass")
+            p5_page.fill("#insp-del", "0.5")
+            p5_page.click("#btn-insp-apply")
+            p5_page.click("#btn-transport-complete")
+            p5_page.wait_for_function(
+                "() => (document.getElementById('inspector-kicker')?.textContent || '') === 'Completed Experiment'",
+                timeout=10000,
+            )
+            # Under single_pass with 50% deletion of 200 records: 200 (G0 train) + 100 (G1 exposure) + 200 (G1 train) = 500
+            final_step = int(p5_page.locator("#transport-step-curr").inner_text().strip())
+            assert final_step == 500, f"Expected 500 total steps under single_pass 50% deletion, got {final_step}"
+            with p5_page.expect_download() as dl_info:
+                p5_page.click("#btn-done-csv")
+            csv_path = dl_info.value.path()
+            csv_text = Path(csv_path).read_text(encoding="utf-8")
+            assert "archive_exposure_mode" in csv_text and "single_pass" in csv_text
+            assert "archive_replay_factor" in csv_text
+            return f"single_pass exposure mode applied 100 updates on 50% deleted archive (total steps={final_step}) and exported self-describing CSV"
+
+        run_test("E2E-40", "Exposure-mode control (single_pass) applies no-replay budget and exports in CSV", e2e_40)
+
+        def e2e_41() -> str:
+            p5_page.click('button[data-nav="preset:ancestral_memory"]')
+            p5_page.wait_for_selector("#btn-insp-run-suite")
+            # Keep quick 2-trial paired suite
+            p5_page.locator("#insp-advanced-details summary").click()
+            p5_page.fill("#insp-suite-trials", "2")
+            p5_page.click("#btn-insp-run-suite")
+            p5_page.wait_for_selector("#exp-contrasts-table", timeout=20000)
+            row_count = p5_page.locator("#exp-contrasts-table tbody tr").count()
+            assert row_count >= 4, f"Expected >= 4 contrast rows, got {row_count}"
+            with p5_page.expect_download() as dl_info:
+                p5_page.click("#btn-export-contrasts-csv")
+            c_csv = Path(dl_info.value.path()).read_text(encoding="utf-8")
+            assert "cohens_dz,ci95_low,ci95_high" in c_csv
+            return f"Paired contrasts table rendered ({row_count} rows) and exported valid Contrasts CSV"
+
+        run_test("E2E-41", "Suite results display paired contrasts table and export Contrasts CSV", e2e_41)
+
+        def e2e_42() -> str:
+            p5_page.click('button[data-nav="preset:custom_lab"]')
+            p5_page.wait_for_selector("#insp-states")
+            p5_page.fill("#insp-states", "8")
+            p5_page.fill("#insp-symbols", "8")
+            p5_page.fill("#insp-gens", "2")
+            p5_page.fill("#insp-train", "40")
+            p5_page.fill("#insp-eval", "40")
+            p5_page.fill("#insp-arch-cap", "40")
+            p5_page.fill("#insp-arch-exp", "20")
+            p5_page.fill("#insp-suite-trials", "2")
+            p5_page.click("#btn-insp-apply")
+            p5_page.click("#btn-insp-run-suite")
+            p5_page.wait_for_selector("#suite-undertrained-banner", timeout=20000)
+            banner_txt = p5_page.locator("#suite-undertrained-banner").inner_text()
+            assert "Under-trained regime advisory" in banner_txt
+            return f"Under-trained regime banner surfaced on low-convergence suite: {banner_txt[:90]}..."
+
+        run_test("E2E-42", "Under-trained regime banner appears when suite convergence falls below 80%", e2e_42)
+
+        def e2e_43() -> str:
+            p5_page.click('button[data-nav="preset:custom_lab"]')
+            p5_page.wait_for_selector("#insp-states")
+            p5_page.select_option("#insp-condition", "no_archive")
+            p5_page.fill("#insp-states", "2")
+            p5_page.fill("#insp-symbols", "2")
+            p5_page.fill("#insp-senders", "1")
+            p5_page.fill("#insp-receivers", "1")
+            p5_page.fill("#insp-gens", "6")
+            p5_page.fill("#insp-train", "8500")
+            p5_page.fill("#insp-eval", "100")
+            p5_page.click("#btn-insp-apply")
+            p5_page.click("#btn-transport-complete")
+            p5_page.wait_for_selector("#export-truncation-warning", timeout=20000)
+            warn_txt = p5_page.locator("#export-truncation-warning").inner_text()
+            assert "50,000" in warn_txt and "dropped" in warn_txt
+            p5_page.click("#btn-top-settings")
+            p5_page.click("#btn-open-diagnostics")
+            diag_txt = p5_page.locator("#diagnostics-body").inner_text()
+            assert "truncated" in diag_txt.lower()
+            p5_page.click("#btn-close-diagnostics")
+            return f"Truncation warning visible next to exports and in diagnostics: {warn_txt[:80]}..."
+
+        run_test("E2E-43", "Raw observation truncation warning displays next to exports and in diagnostics", e2e_43)
+
+        p5_ctx.close()
+
+        # E2E-44: Malicious saved-result entry in localStorage is dropped with zero XSS execution
+        def e2e_44() -> str:
+            sec_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+            sec_ctx.add_init_script(
+                """
+                localStorage.setItem('palimpsest.results.v1', JSON.stringify([{
+                  id: 'evil" onmouseover="alert(1)" data-x="',
+                  experimentName: '"><img src=x onerror=alert(2)>',
+                  presetId: 'first_contact',
+                  executedAtIso: '2026-12-14T00:00:00.000Z',
+                  kind: 'single_run',
+                  config: {
+                    seed: 1988,
+                    mode: 'sandbox',
+                    condition: '<img src=x onerror=alert(1)>',
+                    agentArchitecture: 'tabular_q',
+                    numStates: 4, numSymbols: 4, numSenders: 1, numReceivers: 1,
+                    generations: 1, trainingStepsPerGen: 40, evaluationStepsPerGen: 20,
+                    archiveCapacity: 20, archiveExposureSteps: 0, archiveExposureMode: 'fixed_updates',
+                    archiveDeletionFraction: 0, learningRate: 0.2, archiveLearningRate: 0.2,
+                    explorationRate: 0.1, initialQValue: 0.5, recordRawObservations: false
+                  },
+                  generations: [null, 7, "x"],
+                  genealogy: [],
+                  interventions: [],
+                  finalAgents: [],
+                  suiteResult: null
+                }]));
+                """
+            )
+            sp = sec_ctx.new_page()
+            sp_errs: list[str] = []
+            sp.on("console", lambda m: sp_errs.append(m.text) if m.type == "error" else None)
+            sp.on("pageerror", lambda e: sp_errs.append(str(e)))
+            sp.goto(BASE_URL, wait_until="domcontentloaded")
+            sp.wait_for_selector('button[data-nav="view:results"]')
+            sp.click('button[data-nav="view:results"]')
+            sp.wait_for_selector("#view-results")
+            audit = sp.evaluate(
+                """() => {
+                  const root = document.getElementById('view-results');
+                  const els = Array.from(root.querySelectorAll('*'));
+                  const badAttrs = [];
+                  for (const el of els) {
+                    for (const a of Array.from(el.attributes)) {
+                      if (/^on/i.test(a.name)) badAttrs.push(a.name);
+                    }
+                  }
+                  return {
+                    imgCount: root.querySelectorAll('img').length,
+                    badAttrs,
+                    text: root.textContent || '',
+                    entryCount: root.querySelectorAll('.result-entry').length,
+                  };
+                }"""
+            )
+            assert audit["imgCount"] == 0, f"Injected img found: {audit}"
+            assert len(audit["badAttrs"]) == 0, f"Injected on* attributes found: {audit}"
+            assert "undefined" not in audit["text"], f"Literal 'undefined' rendered: {audit}"
+            assert audit["entryCount"] == 0, f"Malicious entry was not dropped: {audit}"
+            assert len(sp_errs) == 0, f"Console/page errors on malicious entry: {sp_errs}"
+            sec_ctx.close()
+            return "Malicious localStorage entry cleanly dropped on load with 0 <img>, 0 on* attrs, 0 'undefined', 0 errors"
+
+        run_test("E2E-44", "Malicious saved-result localStorage entry is dropped without XSS or crash", e2e_44)
+
         browser.close()
 
     passed = sum(1 for r in results if r.status == "PASS")

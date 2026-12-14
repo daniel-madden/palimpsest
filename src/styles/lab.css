@@ -1,7 +1,7 @@
 /*
  * PALIMPSEST — Contemporary Studio Scientific Interface
- * Inspired by Spotify's calm navigation/transport clarity and Adobe Photoshop's
- * resizable, contextual desktop workspace architecture.
+ * Calm dark navigation, transport clarity, and resizable two-panel desktop
+ * workspace architecture.
  */
 
 :root {
@@ -409,7 +409,7 @@ a {
 }
 
 /* ==========================================================================
-   Left Panel: Library (Spotify-inspired)
+   Left Panel: Library Navigation
    ========================================================================== */
 
 .left-panel {
@@ -1072,7 +1072,7 @@ a {
 }
 
 /* ==========================================================================
-   Right Panel: Contextual Inspector (Photoshop Properties)
+   Right Panel: Contextual Inspector (Properties Panel)
    ========================================================================== */
 
 .right-panel {
@@ -1341,7 +1341,7 @@ a {
 }
 
 /* ==========================================================================
-   Bottom Simulation Transport Bar (~76px, Spotify-inspired)
+   Bottom Simulation Transport Bar (~76px)
    ========================================================================== */
 
 .transport-bar {

@@ -1,7 +1,7 @@
 {
-  "schemaVersion": "1.0.0",
-  "softwareVersion": "0.1.0",
-  "exportedAtIso": "2026-12-13T23:24:25.059Z",
+  "schemaVersion": "2.0.0",
+  "softwareVersion": "0.2.0",
+  "exportedAtIso": "2026-12-14T06:47:48.912Z",
   "executionEnvironment": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
   "mode": "locked_experiment",
   "seed": 2026,
@@ -20,6 +20,7 @@
     "evaluationStepsPerGen": 80,
     "archiveCapacity": 240,
     "archiveExposureSteps": 240,
+    "archiveExposureMode": "fixed_updates",
     "archiveDeletionFraction": 0.5,
     "learningRate": 0.18,
     "archiveLearningRate": 0.18,
@@ -54,8 +55,13 @@
       "argmaxAgreementFounder": null,
       "semanticDriftStep": null,
       "semanticDriftCumulative": null,
+      "statesComparedPrev": null,
+      "statesComparedFounder": null,
       "archiveRecordCount": 0,
       "archiveExposureApplied": 0,
+      "uniqueArchiveRecordsExposed": 0,
+      "archiveReplayFactor": 0,
+      "converged": false,
       "distribution": {
         "jointCounts": [
           [
@@ -93,6 +99,13 @@
             7,
             1
           ]
+        ],
+        "stateCounts": [
+          10,
+          16,
+          17,
+          22,
+          15
         ],
         "jointProb": [
           [
@@ -491,8 +504,13 @@
       "argmaxAgreementFounder": 0.4,
       "semanticDriftStep": 0.558953753951973,
       "semanticDriftCumulative": 0.558953753951973,
+      "statesComparedPrev": 5,
+      "statesComparedFounder": 5,
       "archiveRecordCount": 160,
       "archiveExposureApplied": 240,
+      "uniqueArchiveRecordsExposed": 160,
+      "archiveReplayFactor": 1.5,
+      "converged": false,
       "distribution": {
         "jointCounts": [
           [
@@ -530,6 +548,13 @@
             0,
             0
           ]
+        ],
+        "stateCounts": [
+          16,
+          25,
+          15,
+          13,
+          11
         ],
         "jointProb": [
           [
@@ -11364,5 +11389,7 @@
       "ablated": true
     }
   ],
+  "rawObservationsTruncated": false,
+  "rawObservationsDropped": 0,
   "suiteResult": null
 }

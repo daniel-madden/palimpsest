@@ -111,9 +111,10 @@ At each generation boundary $g \to g+1$:
    *Limitation*: Combines sender production and receiver decoding shifts; asymmetric drift requires inspecting $P(m \mid s)$ and $P(\hat{s} \mid m)$ separately.
 
 6. **Ancestral Convention Similarity & Semantic Drift**
-   Using base-2 Jensen-Shannon Divergence $\text{JSD}_2 \in [0, 1]$ without permuting symbol identities:
-   $$\text{Drift}(g, g_{\text{ref}}) = \frac{1}{|S|} \sum_{s \in S} \text{JSD}_2\big(P_g(\cdot \mid s) \,\|\, P_{g_{\text{ref}}}(\cdot \mid s)\big), \qquad \text{Sim}(g, g_{\text{ref}}) = 1 - \text{Drift}(g, g_{\text{ref}})$$
-   Also reports **Argmax Convention Agreement** (fraction of states sharing the same modal symbol).
+   Using base-2 Jensen-Shannon Divergence $\text{JSD}_2 \in [0, 1]$ without permuting symbol identities, evaluated strictly over states $S_{\text{both}}$ observed in **both** distributions (`statesCompared`):
+   $$\text{Drift}(g, g_{\text{ref}}) = \frac{1}{|S_{\text{both}}|} \sum_{s \in S_{\text{both}}} \text{JSD}_2\big(P_g(\cdot \mid s) \,\|\, P_{g_{\text{ref}}}(\cdot \mid s)\big), \qquad \text{Sim}(g, g_{\text{ref}}) = 1 - \text{Drift}(g, g_{\text{ref}})$$
+   If `statesCompared === 0`, drift, similarity, and argmax agreement return `null` rather than averaging uniform fallback rows; unobserved states receive modal symbol sentinel `-1`.
+   Also reports **Argmax Convention Agreement** (fraction of comparable states sharing the same modal symbol).
    *Limitation*: Because discrete symbols are arbitrary, two populations with distinct optimal bijections score high drift ($\approx 1$) and low compatibility despite both achieving optimal internal communication.
 
 7. **Communication Ablation Results**
@@ -122,24 +123,38 @@ At each generation boundary $g \to g+1$:
 
 ---
 
-## 5. Reproducibility Protocol
+## 5. Known Limitations
 
-- **PRNG**: Deterministic Mulberry32 PRNG (`src/engine/prng.ts`) with FNV-1a + SplitMix32 child stream derivation (`env_train`, `agent_train`, `archive_prep`, `archive_expose`, `eval_env`, `eval_agent`, `eval_ablate_ch`, `unrelated_population`). `Math.random()` is never used in `src/engine/`.
-- **Exports**:
-  - **JSON Export** contains `schemaVersion`, `softwareVersion`, `exportedAtIso`, `executionEnvironment`, `mode`, `seed`, `agentArchitecture`, full `config`, `interventionHistory`, `generations`, `genealogy`, `finalAgents`, `rawObservations`, and `suiteResult` (when run in Locked Experiment mode).
-  - **CSV Export** contains tidy per-generation / per-trial tabular metrics for analysis in Python, R, or Julia.
-- **Replay Verification**: Both the UI (`VERIFY REPLAY`) and `tests/deterministicReplay.test.ts` verify bit-for-bit identical replay from the same configuration and seed within the documented ECMAScript/IEEE-754 execution environment.
+PALIMPSEST is intentionally scoped as a lightweight, transparent signaling laboratory. Researchers interpreting outputs should account for the following structural limitations:
+
+- **Plug-in MI finite-sample bias (uncorrected):** Mutual information $I(S; M)$ and NMI use direct plug-in empirical probabilities without Miller–Madow or jackknife bias correction, which slightly overestimates true MI on small evaluation budgets.
+- **Fixed exploration rate (no annealing):** During live training, agents use a constant $\varepsilon$-greedy exploration probability (`explorationRate`) with no decay schedule, which caps training-phase accuracy below 1.0 even after optimal Q-values emerge (frozen evaluation sets $\varepsilon = 0$).
+- **Tabular bandit learner semantics:** Because agents are single-step tabular contextual bandits ($Q(x, a) \leftarrow Q(x, a) + \alpha (r - Q(x, a))$), archive-mediated inheritance largely operates as offline replayed Q-updates over recorded `(state, symbol, action, reward)` tuples rather than deep representation learning, compositional syntax, or grammar induction.
+- **Hard regimes require larger training budgets:** Larger state/symbol spaces (e.g., $|S| \ge 7$ with $< 3{,}000$ training steps per generation), strongly optimistic initialization ($Q_0 \ge 0.95$), high learning rates ($\alpha \ge 0.8$), or tiny archives ($< 20$ records) frequently under-converge. Non-blocking advisories from `diagnoseConfig()` and the suite under-trained banner (`convergedFraction < 0.8`) flag these regimes explicitly.
 
 ---
 
-## 6. Development, Testing & Build
+## 6. Reproducibility Protocol
+
+- **PRNG**: Deterministic Mulberry32 PRNG (`src/engine/prng.ts`) with FNV-1a + SplitMix32 child stream derivation (`env_train`, `agent_train`, `archive_prep`, `archive_expose`, `eval_env`, `eval_agent`, `eval_ablate_ch`, `unrelated_population`, `contrast_bootstrap`). `Math.random()` is never used in `src/engine/`.
+- **Exports (Schema `2.0.0`)**:
+  - **JSON Export** contains `schemaVersion`, `softwareVersion`, `exportedAtIso`, run-time `executionEnvironment`, `mode`, `seed`, `agentArchitecture`, full `config`, `interventionHistory`, `generations`, `genealogy`, `finalAgents`, `rawObservations`, `rawObservationsTruncated`, `rawObservationsDropped`, and `suiteResult` (including `contrasts`).
+  - **CSV Export** is self-describing (includes full learning/archive/suite parameters, `archive_exposure_mode`, `states_compared_prev/founder`, `unique_archive_records_exposed`, `archive_replay_factor`, and `converged`) with RFC-4180 escaping. Multi-trial suites also provide a dedicated **Contrasts CSV** export.
+- **Replay Verification**: Both the UI (`Verify Replay`) and `tests/deterministicReplay.test.ts` verify bit-for-bit identical replay from the same configuration and seed within the documented ECMAScript/IEEE-754 execution environment.
+
+---
+
+## 7. Development, Testing & Build
 
 ```bash
 # Install dependencies
 npm install
 
-# Run automated unit & integration tests (Vitest — 8 files, 28 tests)
+# Run automated unit & integration tests (Vitest — 14 files, 75 tests)
 npm test
+
+# Run tests with V8 coverage report
+npm run test:coverage
 
 # Type-check strict TypeScript
 npm run typecheck
@@ -147,53 +162,56 @@ npm run typecheck
 # Start local development server
 npm run dev
 
-# Build static production bundle (output in dist/)
+# Build static production bundle (output in dist/, with build-time CSP meta tag)
 npm run build
 
-# Run full automated browser E2E regression suite (36 tests + 15 visual captures)
+# Run full automated browser E2E regression suite (44 tests + 15 visual captures)
 # Requires the production preview server running on http://127.0.0.1:4173/
 npm run test:e2e
 ```
 
 ### Verification & Documentation Artifacts
 
-- `HELP.md` — Plain-language user guide (mirrored inside the in-app Help workspace).
-- `AUDIT.md` — Comprehensive functional audit, 42-control interaction inventory, and defect repair log.
-- `USER_ACCEPTANCE_TESTS.md` — Persona-based acceptance verification (First-Time Visitor, Researcher, Scientific Skeptic).
-- `TEST_REPORT.md` — Full automated unit, integration, 12-check browser self-test, and 36-test E2E report.
+- [`HELP.md`](HELP.md) — Plain-language user guide (mirrored inside the in-app Help workspace).
+- [`CHANGELOG.md`](CHANGELOG.md) — Version history and export schema migration notes.
+- [`AUDIT.md`](AUDIT.md) — Comprehensive functional audit, 42-control interaction inventory, and defect repair log.
+- [`ADVERSARIAL_AUDIT.md`](ADVERSARIAL_AUDIT.md) — Adversarial security, scientific-integrity, and state-machine audit (`ADV-01..ADV-15`).
+- [`USER_ACCEPTANCE_TESTS.md`](USER_ACCEPTANCE_TESTS.md) — Persona-based acceptance verification (First-Time Visitor, Researcher, Scientific Skeptic).
+- [`TEST_REPORT.md`](TEST_REPORT.md) — Full automated unit, coverage, 12-check browser self-test, and 44-test E2E report.
 - `verification_evidence/` — Captured browser screenshots, machine-readable `e2e_report.json`, and verified JSON/CSV downloads.
 
 ### Project Layout
 
 ```text
 palimpsest/
-├── index.html                  # Accessible Spotify/Photoshop desktop studio shell
+├── index.html                  # Accessible desktop scientific studio shell
 ├── HELP.md                     # Standalone plain-language user documentation
+├── CHANGELOG.md                # Release notes & schema version history
 ├── AUDIT.md                    # Complete functional audit & control inventory
+├── ADVERSARIAL_AUDIT.md        # Adversarial security & correctness audit
 ├── USER_ACCEPTANCE_TESTS.md    # Persona acceptance verification report
-├── TEST_REPORT.md              # Automated & browser test execution report
+├── TEST_REPORT.md              # Automated, coverage & browser E2E test report
 ├── src/
 │   ├── engine/                 # Headless deterministic simulation engine (no DOM/WebGL)
 │   │   ├── types.ts            # Schemas, lifecycle states, conditions, export interfaces
 │   │   ├── prng.ts             # Seeded Mulberry32 PRNG & FNV-1a sub-stream derivation
 │   │   ├── agents.ts           # Strictly isolated SenderAgent & ReceiverAgent
-│   │   ├── archives.ts         # All 6 condition archive transformations
-│   │   ├── metrics.ts          # Accuracy, MI/NMI, JSD drift, compatibility, AUC, stats
+│   │   ├── archives.ts         # All 6 condition archive transformations & exposure modes
+│   │   ├── metrics.ts          # Accuracy, MI/NMI, JSD drift, compatibility, AUC, contrasts
 │   │   ├── observer.ts         # Separate ground-truth observational subsystem & exporters
-│   │   ├── simulation.ts       # Core engine, config validation, suite runner, replay verifier
+│   │   ├── simulation.ts       # Core engine, strict validation, advisories, suite runner
 │   │   └── selfTests.ts        # 11 shared engine verification routines
-│   ├── worker/                 # Frame-rate-independent Web Worker, handshake & loop safety
+│   ├── worker/                 # Frame-rate-independent Web Worker, runtime & auto-fallback
 │   ├── viz/                    # Read-only Three.js isometric laboratory viewport & palette
-│   ├── ui/                     # Presets (Demo A + Demo B + guided labs), charts, genealogy,
-│   │                           # contextual inspectors, layout persistence, results store,
-│   │                           # live browser worker self-test, and Help content
+│   ├── ui/                     # Presets, charts, genealogy, contextual inspectors,
+│   │                           # safeHtml templating, ResultsStore/resultsView, Help content
 │   ├── styles/lab.css          # Contemporary dark studio stylesheet
 │   └── main.ts                 # Lifecycle-managed studio application controller
 └── tests/
-    ├── *.test.ts               # Vitest unit, scientific & integration test specs
-    └── e2e/run_e2e.py          # Automated Playwright E2E regression suite (E2E-01..E2E-36)
+    ├── *.test.ts               # Vitest unit, scientific, security & integration specs (14 files)
+    └── e2e/run_e2e.py          # Automated Playwright E2E regression suite (E2E-01..E2E-44)
 ```
 
 ## License
 
-MIT
+Licensed under the **Apache License, Version 2.0**. See [`LICENSE`](LICENSE) for the full license text.

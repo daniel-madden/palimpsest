@@ -1,6 +1,6 @@
 # PALIMPSEST — User Acceptance Testing Report
 
-**Application:** PALIMPSEST v0.1.0 (`/home/antigravity/palimpsest`)  
+**Application:** PALIMPSEST (`palimpsest`, repository root `.`)  
 **Execution Mode:** Production static build (`dist/`) served via `vite preview` and tested in a clean Chromium browser profile with zero developer-console shortcuts.
 
 ---

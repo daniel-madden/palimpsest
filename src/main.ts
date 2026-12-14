@@ -1563,7 +1563,7 @@ function renderDiagnosticsIfOpen(): void {
 }
 
 // ==========================================================================
-// Contextual Right Inspector (Photoshop Properties style)
+// Contextual Right Inspector (Properties Panel)
 // ==========================================================================
 
 function computeInspectorKey(): string {

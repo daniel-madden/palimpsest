@@ -1,6 +1,6 @@
 # PALIMPSEST — Comprehensive Functional Audit & Integration Repair Log
 
-**Repository:** `/home/antigravity/palimpsest`  
+**Repository:** `.` (`palimpsest`)  
 **Baseline Checkpoint:** Git commit `05a3a2b` (`baseline: pre-audit checkpoint before functional audit and integration repair`)  
 **Software Version:** `0.1.0`  
 **Audit Date:** 2026-12-12
