@@ -11,10 +11,11 @@ import {
   type SimulationSnapshot,
 } from '../engine/types.ts';
 import { getDiscreteColor, getSymbolGlyph, LAB_COLORS } from '../viz/palette.ts';
+import { escapeHtml, safeLabel } from './safeHtml.ts';
 
 function edgeLabel(node: GenealogyNode): string {
   if (node.transmissionType === 'founder') return 'FOUNDER';
-  const base = CONDITION_SHORT_LABELS[node.transmissionType];
+  const base = safeLabel(CONDITION_SHORT_LABELS, node.transmissionType, 'Unknown');
   if (node.transmissionType === 'direct_state_transfer') {
     return `${base} (NO RESET)`;
   }
@@ -74,7 +75,7 @@ export function renderGenealogySVG(
     const dash = node.resetOccurred ? 'stroke-dasharray="4 3"' : '';
     svgParts.push(
       `<line x1="${x1}" y1="${y}" x2="${x2 - 4}" y2="${y}" stroke="${stroke}" stroke-width="1.6" ${dash} marker-end="url(#gen-arrow)" />`,
-      `<text x="${midX}" y="${y - 10}" text-anchor="middle" fill="${LAB_COLORS.inkSecondary}" font-family="IBM Plex Mono, monospace" font-size="9">${edgeLabel(node)}</text>`,
+      `<text x="${midX}" y="${y - 10}" text-anchor="middle" fill="${LAB_COLORS.inkSecondary}" font-family="IBM Plex Mono, monospace" font-size="9">${escapeHtml(edgeLabel(node))}</text>`,
       `<text x="${midX}" y="${y + 14}" text-anchor="middle" fill="${LAB_COLORS.inkMuted}" font-family="IBM Plex Mono, monospace" font-size="8.5">${node.resetOccurred ? 'WEIGHTS RESET' : 'WEIGHTS COPIED'}</text>`,
     );
   }

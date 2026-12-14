@@ -17,9 +17,10 @@ import {
   type SimulationSnapshot,
 } from '../engine/types.ts';
 import { getDiscreteColor, getSymbolGlyph, STATE_LABELS } from '../viz/palette.ts';
+import { html, raw, renderHtml, safeLabel, setSafeHtml } from './safeHtml.ts';
 
 function heatColor(value: number, accent: 'sage' | 'blue'): string {
-  const v = Math.min(1, Math.max(0, value));
+  const v = Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
   if (accent === 'sage') {
     const r = Math.round(28 + v * 98);
     const g = Math.round(31 + v * 140);
@@ -40,20 +41,17 @@ export function renderMatrixTable(params: {
   accent: 'sage' | 'blue';
 }): string {
   const { title, rowLabels, colLabels, matrix, accent } = params;
-  const headerCells = colLabels.map((c) => `<th scope="col">${c}</th>`).join('');
-  const bodyRows = matrix
-    .map((row, rIdx) => {
-      const cells = row
-        .map((val) => {
-          const textColor = val > 0.62 ? '#0e0f10' : '#eceee9';
-          return `<td style="background:${heatColor(val, accent)};color:${textColor};">${val.toFixed(2)}</td>`;
-        })
-        .join('');
-      return `<tr><th scope="row">${rowLabels[rIdx] ?? rIdx}</th>${cells}</tr>`;
-    })
-    .join('');
+  const headerCells = colLabels.map((c) => html`<th scope="col">${c}</th>`);
+  const bodyRows = matrix.map((row, rIdx) => {
+    const cells = row.map((val) => {
+      const safeVal = Number.isFinite(val) ? val : 0;
+      const textColor = safeVal > 0.62 ? '#0e0f10' : '#eceee9';
+      return html`<td style="background:${heatColor(safeVal, accent)};color:${textColor};">${safeVal.toFixed(2)}</td>`;
+    });
+    return html`<tr><th scope="row">${rowLabels[rIdx] ?? rIdx}</th>${cells}</tr>`;
+  });
 
-  return `
+  return renderHtml(html`
     <div class="matrix-block">
       <div class="matrix-title">${title}</div>
       <table class="heatmap-table">
@@ -61,7 +59,7 @@ export function renderMatrixTable(params: {
         <tbody>${bodyRows}</tbody>
       </table>
     </div>
-  `;
+  `);
 }
 
 export function renderSymbolMeaningPanel(
@@ -76,8 +74,10 @@ export function renderSymbolMeaningPanel(
       : gens[gens.length - 1];
 
   if (!targetGen) {
-    container.innerHTML =
-      '<div class="empty-state">Not yet available — complete at least one generation to inspect empirical frozen-evaluation symbol–meaning distributions.</div>';
+    setSafeHtml(
+      container,
+      html`<div class="empty-state">Not yet available — complete at least one generation to inspect empirical frozen-evaluation symbol–meaning distributions.</div>`,
+    );
     return;
   }
 
@@ -105,15 +105,18 @@ export function renderSymbolMeaningPanel(
     accent: 'blue',
   });
 
-  container.innerHTML = `
-    <div class="matrix-grid">
-      ${prodHtml}
-      ${compHtml}
-    </div>
-    <div class="matrix-footnote">
-      Frozen evaluation (N = ${targetGen.evalSampleCount}) · Mutual information I(S;M) = ${targetGen.mutualInformationBits.toFixed(3)} bits · NMI = ${targetGen.normalizedMutualInformation.toFixed(3)} · Symbol entropy H(M) = ${targetGen.symbolEntropyBits.toFixed(3)} bits
-    </div>
-  `;
+  setSafeHtml(
+    container,
+    html`
+      <div class="matrix-grid">
+        ${raw(prodHtml)}
+        ${raw(compHtml)}
+      </div>
+      <div class="matrix-footnote">
+        Frozen evaluation (N = ${targetGen.evalSampleCount}) · Mutual information I(S;M) = ${targetGen.mutualInformationBits.toFixed(3)} bits · NMI = ${targetGen.normalizedMutualInformation.toFixed(3)} · Symbol entropy H(M) = ${targetGen.symbolEntropyBits.toFixed(3)} bits
+      </div>
+    `,
+  );
 }
 
 /**
@@ -124,12 +127,11 @@ export function renderAgentInspectorHTML(
   agent: AgentSnapshot,
   allAgents: readonly AgentSnapshot[],
 ): string {
-  const optionsHtml = allAgents
-    .map(
-      (a) =>
-        `<option value="${a.id}" ${a.id === agent.id ? 'selected' : ''}>${a.id} · ${a.role === 'sender' ? 'Sender' : 'Receiver'} (${(a.recentAccuracy * 100).toFixed(0)}%)</option>`,
-    )
-    .join('');
+  const options = allAgents.map((a) =>
+    a.id === agent.id
+      ? html`<option value="${a.id}" selected>${a.id} · ${a.role === 'sender' ? 'Sender' : 'Receiver'} (${(a.recentAccuracy * 100).toFixed(0)}%)</option>`
+      : html`<option value="${a.id}">${a.id} · ${a.role === 'sender' ? 'Sender' : 'Receiver'} (${(a.recentAccuracy * 100).toFixed(0)}%)</option>`,
+  );
 
   const rowLabels =
     agent.role === 'sender'
@@ -142,7 +144,7 @@ export function renderAgentInspectorHTML(
       : Array.from({ length: agent.cols }, (_, i) => STATE_LABELS[i] ?? `S${i}`);
 
   const matrix: number[][] = [];
-  const associations: string[] = [];
+  const associations = [];
 
   for (let r = 0; r < agent.rows; r++) {
     const row: number[] = [];
@@ -169,7 +171,7 @@ export function renderAgentInspectorHTML(
             : bestVal >= 0.52
               ? 'emerging'
               : 'weak';
-    associations.push(`
+    associations.push(html`
       <li class="assoc-row">
         <span class="assoc-from">${rowLabels[r]}</span>
         <span class="assoc-arrow">→</span>
@@ -190,9 +192,9 @@ export function renderAgentInspectorHTML(
     accent: agent.role === 'sender' ? 'sage' : 'blue',
   });
 
-  const lastActivityHtml =
+  const lastActivity =
     agent.role === 'sender'
-      ? `
+      ? html`
         <div class="prop-item">
           <span class="prop-k">Last observed state</span>
           <span class="prop-v mono">${agent.lastObservedState !== null ? `S${agent.lastObservedState}` : 'Not yet available'}</span>
@@ -202,7 +204,7 @@ export function renderAgentInspectorHTML(
           <span class="prop-v mono">${agent.lastTransmittedSymbol !== null ? getSymbolGlyph(agent.lastTransmittedSymbol) : 'Not yet available'}</span>
         </div>
       `
-      : `
+      : html`
         <div class="prop-item">
           <span class="prop-k">Last received symbol</span>
           <span class="prop-v mono">${agent.lastReceivedSymbol !== null ? getSymbolGlyph(agent.lastReceivedSymbol) : 'Not yet available'}</span>
@@ -218,10 +220,10 @@ export function renderAgentInspectorHTML(
       ? 'Fixed optimal (+Control)'
       : 'Tabular Q-learning';
 
-  return `
+  return renderHtml(html`
     <div class="inspector-field">
       <label for="agent-inspector-select" class="field-label">Selected agent</label>
-      <select id="agent-inspector-select" class="ui-select">${optionsHtml}</select>
+      <select id="agent-inspector-select" class="ui-select">${options}</select>
     </div>
 
     <div class="prop-grid">
@@ -229,29 +231,29 @@ export function renderAgentInspectorHTML(
       <div class="prop-item"><span class="prop-k">Role</span><span class="prop-v">${agent.role === 'sender' ? 'Sender' : 'Receiver'}</span></div>
       <div class="prop-item"><span class="prop-k">Generation</span><span class="prop-v mono">Gen ${agent.generation}</span></div>
       <div class="prop-item"><span class="prop-k">Policy</span><span class="prop-v">${policyLabel}</span></div>
-      ${lastActivityHtml}
+      ${lastActivity}
       <div class="prop-item"><span class="prop-k">Recent accuracy</span><span class="prop-v mono">${agent.interactionCount > 0 ? `${(agent.recentAccuracy * 100).toFixed(1)}%` : 'Not yet available'}</span></div>
       <div class="prop-item"><span class="prop-k">Steps / Archive</span><span class="prop-v mono">${agent.interactionCount} / ${agent.archiveUpdates}</span></div>
     </div>
 
     ${
       agent.interactionCount === 0
-        ? '<p class="muted-note">Last observed/received fields populate once this agent participates in at least one interaction.</p>'
+        ? html`<p class="muted-note">Last observed/received fields populate once this agent participates in at least one interaction.</p>`
         : ''
     }
 
     <div class="inspector-subsection">
       <div class="subsection-title">${agent.role === 'sender' ? 'Learned state → symbol associations' : 'Learned symbol → state associations'}</div>
-      <ul class="assoc-list">${associations.join('')}</ul>
+      <ul class="assoc-list">${associations}</ul>
     </div>
 
     <details class="inspector-collapse" open>
       <summary>Full lookup table (Q-values)</summary>
       <div class="collapse-body">
-        ${tableHtml}
+        ${raw(tableHtml)}
       </div>
     </details>
-  `;
+  `);
 }
 
 /**
@@ -305,37 +307,34 @@ export function renderArchiveInspectorHTML(snapshot: SimulationSnapshot): string
   const archiveInterventions = snapshot.interventions.filter(
     (i) => i.action.includes('archive') || i.action.includes('turnover'),
   );
-  const historyHtml =
+  const historyBlock =
     archiveInterventions.length === 0
-      ? '<p class="muted-note">No manual transformations logged. Only protocol condition applied.</p>'
-      : `<ul class="compact-log">${archiveInterventions
-          .map(
-            (i) =>
-              `<li><span class="mono">Step ${i.globalStep}</span> · ${i.action.replace(/_/g, ' ')}</li>`,
-          )
-          .join('')}</ul>`;
+      ? html`<p class="muted-note">No manual transformations logged. Only protocol condition applied.</p>`
+      : html`<ul class="compact-log">${archiveInterventions.map(
+          (i) => html`<li><span class="mono">Step ${i.globalStep}</span> · ${i.action.replace(/_/g, ' ')}</li>`,
+        )}</ul>`;
 
-  return `
+  return renderHtml(html`
     <div class="prop-grid">
-      <div class="prop-item prop-full"><span class="prop-k">Archive condition</span><span class="prop-v">${CONDITION_LABELS[cond]}</span></div>
+      <div class="prop-item prop-full"><span class="prop-k">Archive condition</span><span class="prop-v">${safeLabel(CONDITION_LABELS, cond, 'Unknown Condition')}</span></div>
       <div class="prop-item"><span class="prop-k">Origin</span><span class="prop-v">${originGen}</span></div>
       <div class="prop-item"><span class="prop-k">Records</span><span class="prop-v mono">${arch.retainedRecordCount} / ${arch.originalRecordCount}</span></div>
       <div class="prop-item prop-full"><span class="prop-k">Exposure state</span><span class="prop-v">${exposureState}</span></div>
       <div class="prop-item"><span class="prop-k">Deletion applied</span><span class="prop-v mono">${(arch.deletionFractionApplied * 100).toFixed(0)}%</span></div>
-      <div class="prop-item"><span class="prop-k">Budget</span><span class="prop-v mono">${arch.exposureStepBudget} steps</span></div>
+      <div class="prop-item"><span class="prop-k">Budget</span><span class="prop-v mono">${arch.exposureStepBudget} steps (${snapshot.config.archiveExposureMode})</span></div>
     </div>
 
     <div class="inspector-subsection">
       <div class="subsection-title">Inherited information</div>
       <p class="inspector-copy">${sampleMiText}</p>
-      <p class="muted-note">${CONDITION_DESCRIPTIONS[cond]}</p>
+      <p class="muted-note">${safeLabel(CONDITION_DESCRIPTIONS, cond, 'No condition description available.')}</p>
     </div>
 
     <div class="inspector-subsection">
       <div class="subsection-title">Applied transformations</div>
-      ${historyHtml}
+      ${historyBlock}
     </div>
-  `;
+  `);
 }
 
 /**
@@ -351,7 +350,7 @@ export function renderInteractionInspectorHTML(
     ? `Tabular Q-update applied (α = ${ev.phase === 'archive_exposure' ? config.archiveLearningRate : config.learningRate}) to ${ev.senderId} Q(S${ev.targetState}, ${getSymbolGlyph(ev.symbol)}) and ${ev.receiverId} Q(${getSymbolGlyph(ev.deliveredSymbol)}, S${ev.receiverGuess}).`
     : 'No weight update (fixed-policy positive control).';
 
-  return `
+  return renderHtml(html`
     <div class="prop-grid">
       <div class="prop-item"><span class="prop-k">Interaction #</span><span class="prop-v mono">${ev.globalStep}</span></div>
       <div class="prop-item"><span class="prop-k">Phase</span><span class="prop-v">${ev.phase.replace('_', ' ')}</span></div>
@@ -367,7 +366,7 @@ export function renderInteractionInspectorHTML(
       <div class="subsection-title">Learning update</div>
       <p class="inspector-copy">${updateDesc}</p>
     </div>
-  `;
+  `);
 }
 
 export function renderAgentInspectorPanel(
@@ -378,7 +377,7 @@ export function renderAgentInspectorPanel(
 ): void {
   const agents = snapshot.agents;
   if (agents.length === 0) {
-    container.innerHTML = '<div class="empty-state">No active agents.</div>';
+    setSafeHtml(container, html`<div class="empty-state">No active agents.</div>`);
     return;
   }
   const selected = agents.find((a) => a.id === selectedAgentId) ?? agents[0]!;
