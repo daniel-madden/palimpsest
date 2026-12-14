@@ -34,6 +34,8 @@ export interface SavedResultEntry {
   readonly interventions: InterventionRecord[];
   readonly finalAgents: AgentSnapshot[];
   readonly suiteResult: ExperimentSuiteResult | null;
+  readonly rawObservationsTruncated?: boolean;
+  readonly rawObservationsDropped?: number;
 }
 
 /**
@@ -123,6 +125,8 @@ export class ResultsStore {
       genealogy: entry.genealogy,
       finalAgents: entry.finalAgents,
       rawObservations: [],
+      rawObservationsTruncated: Boolean(entry.rawObservationsTruncated),
+      rawObservationsDropped: entry.rawObservationsDropped ?? 0,
       suiteResult: entry.suiteResult,
     };
   }

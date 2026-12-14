@@ -376,12 +376,18 @@ export function renderSuiteComparisonChart(
     {
       label: 'Final Acc',
       color: LAB_COLORS.teal,
-      get: (a) => ({ mean: a.finalEvalAccuracyMean, sd: a.finalEvalAccuracySD }),
+      get: (a) =>
+        a.finalEvalAccuracyMean !== null
+          ? { mean: a.finalEvalAccuracyMean, sd: a.finalEvalAccuracySD ?? 0 }
+          : null,
     },
     {
       label: 'Early Acc',
       color: LAB_COLORS.amber,
-      get: (a) => ({ mean: a.postGenEarlyAccuracyMean, sd: a.postGenEarlyAccuracySD }),
+      get: (a) =>
+        a.postGenEarlyAccuracyMean !== null
+          ? { mean: a.postGenEarlyAccuracyMean, sd: a.postGenEarlyAccuracySD ?? 0 }
+          : null,
     },
     {
       label: 'Anc. Sim',
@@ -397,7 +403,10 @@ export function renderSuiteComparisonChart(
     {
       label: 'Ablated',
       color: LAB_COLORS.vermilion,
-      get: (a) => ({ mean: a.finalAblatedAccuracyMean, sd: a.finalAblatedAccuracySD }),
+      get: (a) =>
+        a.finalAblatedAccuracyMean !== null
+          ? { mean: a.finalAblatedAccuracyMean, sd: a.finalAblatedAccuracySD ?? 0 }
+          : null,
     },
   ];
 

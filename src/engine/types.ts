@@ -4,8 +4,8 @@
  * Strictly headless data structures with zero rendering or DOM dependencies.
  */
 
-export const SOFTWARE_VERSION = '0.1.0';
-export const EXPORT_SCHEMA_VERSION = '1.0.0';
+export const SOFTWARE_VERSION = '0.2.0';
+export const EXPORT_SCHEMA_VERSION = '2.0.0';
 
 /**
  * Operational mode separating exploratory laboratory sandbox play from
@@ -258,6 +258,8 @@ export interface LearningCurvePoint {
 export interface SymbolMeaningDistribution {
   /** Joint count matrix C[state][symbol] */
   readonly jointCounts: number[][];
+  /** Per-state evaluation observation counts N(s) */
+  readonly stateCounts: number[];
   /** Joint probability P(s, m) */
   readonly jointProb: number[][];
   /** Conditional production P(m | s) */
@@ -303,9 +305,15 @@ export interface GenerationMetrics {
   readonly argmaxAgreementFounder: number | null;
   readonly semanticDriftStep: number | null;
   readonly semanticDriftCumulative: number | null;
+  /** Number of states observed in both current and previous generation evaluations. */
+  readonly statesComparedPrev: number | null;
+  /** Number of states observed in both current and founder generation evaluations. */
+  readonly statesComparedFounder: number | null;
+  /** Retained records in the archive delivered to this generation. */
   readonly archiveRecordCount: number;
   readonly archiveExposureApplied: number;
   readonly distribution: SymbolMeaningDistribution;
+  /** Modal symbol per state, or UNOBSERVED_MODAL_SYMBOL (-1) if state had 0 eval samples. */
   readonly senderModalSymbols: number[];
   readonly learningCurve: LearningCurvePoint[];
 }
@@ -367,6 +375,8 @@ export interface SimulationSnapshot {
   readonly interventions: InterventionRecord[];
   readonly recentInteractions: SignalVisualEvent[];
   readonly rawObservationCount: number;
+  readonly rawObservationsTruncated: boolean;
+  readonly rawObservationsDropped: number;
 }
 
 /**
@@ -382,20 +392,22 @@ export interface ExperimentSuiteConfig {
 
 /**
  * Summary statistics across independent trials for one condition.
+ * Returns null for metrics when trialCount is 0 or when post-generation metrics
+ * are inapplicable (e.g., generations === 1).
  */
 export interface ConditionAggregateStats {
   readonly condition: ExperimentalCondition;
   readonly trialCount: number;
-  readonly finalEvalAccuracyMean: number;
-  readonly finalEvalAccuracySD: number;
-  readonly finalAblatedAccuracyMean: number;
-  readonly finalAblatedAccuracySD: number;
-  readonly postGenEarlyAccuracyMean: number;
-  readonly postGenEarlyAccuracySD: number;
-  readonly postGenLearningAUCMean: number;
-  readonly postGenLearningAUCSD: number;
-  readonly finalNMIMean: number;
-  readonly finalNMISD: number;
+  readonly finalEvalAccuracyMean: number | null;
+  readonly finalEvalAccuracySD: number | null;
+  readonly finalAblatedAccuracyMean: number | null;
+  readonly finalAblatedAccuracySD: number | null;
+  readonly postGenEarlyAccuracyMean: number | null;
+  readonly postGenEarlyAccuracySD: number | null;
+  readonly postGenLearningAUCMean: number | null;
+  readonly postGenLearningAUCSD: number | null;
+  readonly finalNMIMean: number | null;
+  readonly finalNMISD: number | null;
   readonly postGenCompatibilityPrevMean: number | null;
   readonly postGenCompatibilityPrevSD: number | null;
   readonly postGenAncestralSimilarityPrevMean: number | null;
@@ -442,5 +454,7 @@ export interface ReproducibleExportBundle {
   readonly genealogy: GenealogyNode[];
   readonly finalAgents: AgentSnapshot[];
   readonly rawObservations: InteractionObservation[];
+  readonly rawObservationsTruncated: boolean;
+  readonly rawObservationsDropped: number;
   readonly suiteResult: ExperimentSuiteResult | null;
 }

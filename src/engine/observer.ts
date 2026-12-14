@@ -22,7 +22,7 @@ import {
 } from './types.ts';
 
 /** Maximum raw observations buffered in memory to avoid browser OOM on massive runs. */
-const MAX_RAW_OBSERVATIONS = 50_000;
+export const MAX_RAW_OBSERVATIONS = 50_000;
 
 export class ObservationalSubsystem {
   private readonly rawObservations: InteractionObservation[] = [];
@@ -30,6 +30,7 @@ export class ObservationalSubsystem {
   private readonly genealogy: GenealogyNode[] = [];
   private readonly interventions: InterventionRecord[] = [];
   private rawRecordEnabled: boolean;
+  private rawObservationsDropped = 0;
 
   constructor(recordRawObservations: boolean) {
     this.rawRecordEnabled = recordRawObservations;
@@ -43,7 +44,17 @@ export class ObservationalSubsystem {
     if (!this.rawRecordEnabled) return;
     if (this.rawObservations.length < MAX_RAW_OBSERVATIONS) {
       this.rawObservations.push(obs);
+    } else {
+      this.rawObservationsDropped += 1;
     }
+  }
+
+  public getRawObservationsDropped(): number {
+    return this.rawObservationsDropped;
+  }
+
+  public isRawObservationsTruncated(): boolean {
+    return this.rawObservationsDropped > 0;
   }
 
   public recordGenerationMetrics(metrics: GenerationMetrics): void {
@@ -128,6 +139,8 @@ export class ObservationalSubsystem {
       genealogy: this.getGenealogy(),
       finalAgents: params.finalAgents,
       rawObservations: this.rawObservations.slice(),
+      rawObservationsTruncated: this.rawObservationsDropped > 0,
+      rawObservationsDropped: this.rawObservationsDropped,
       suiteResult: params.suiteResult ?? null,
     };
   }

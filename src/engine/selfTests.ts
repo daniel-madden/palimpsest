@@ -500,13 +500,15 @@ export function runSingleSelfTest(id: string): SelfTestResult {
           Math.abs(jsdDisj - 1.0) < 1e-9 &&
           Math.abs(nmiPerf - 1.0) < 1e-9 &&
           Math.abs(miIndep) < 1e-9 &&
+          driftSame !== null &&
+          driftFlip !== null &&
           Math.abs(driftSame) < 1e-9 &&
           Math.abs(driftFlip - 1.0) < 1e-9;
 
         return {
           ...def,
           status: ok ? 'pass' : 'fail',
-          observed: `H(4) = ${hUnif.toFixed(2)}, bijective NMI = ${nmiPerf.toFixed(2)}, independent MI = ${miIndep.toFixed(2)}, JSD(same/disjoint) = ${jsdSame.toFixed(2)}/${jsdDisj.toFixed(2)}, drift(same/flip) = ${driftSame.toFixed(2)}/${driftFlip.toFixed(2)}.`,
+          observed: `H(4) = ${hUnif.toFixed(2)}, bijective NMI = ${nmiPerf.toFixed(2)}, independent MI = ${miIndep.toFixed(2)}, JSD(same/disjoint) = ${jsdSame.toFixed(2)}/${jsdDisj.toFixed(2)}, drift(same/flip) = ${driftSame !== null ? driftSame.toFixed(2) : 'null'}/${driftFlip !== null ? driftFlip.toFixed(2) : 'null'}.`,
           durationMs: Math.round((nowMs() - t0) * 10) / 10,
         };
       }

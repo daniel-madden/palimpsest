@@ -42,11 +42,13 @@ import {
 import { ObservationalSubsystem } from './observer.ts';
 import { SeededPRNG } from './prng.ts';
 import {
+  ALL_CONDITIONS,
   EXPORT_SCHEMA_VERSION,
   SOFTWARE_VERSION,
   type ArchiveBundle,
   type ArchiveRecord,
   type ConfigValidationResult,
+  type ExperimentalCondition,
   type ExperimentSuiteConfig,
   type ExperimentSuiteResult,
   type ExperimentTrialResult,
@@ -59,6 +61,29 @@ import {
   type SimulationPhase,
   type SimulationSnapshot,
 } from './types.ts';
+
+/**
+ * Thrown at the engine boundary (`PalimpsestSimulation`, `runLockedExperimentSuite`)
+ * whenever a configuration violates documented bounds or invariants instead of
+ * silently clamping invalid inputs.
+ */
+export class ConfigValidationError extends Error {
+  public readonly errors: Record<string, string>;
+
+  constructor(errors: Record<string, string>, message?: string) {
+    const summary =
+      message ??
+      `Invalid simulation configuration: ${Object.entries(errors)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join('; ')}`;
+    super(summary);
+    this.name = 'ConfigValidationError';
+    this.errors = { ...errors };
+  }
+}
+
+export const SUITE_MAX_TRIALS = 1000;
+const VALID_CONDITION_SET: ReadonlySet<string> = new Set<ExperimentalCondition>(ALL_CONDITIONS);
 
 export interface StepResult {
   readonly visualEvent: SignalVisualEvent | null;
@@ -313,7 +338,11 @@ export class PalimpsestSimulation {
   private readonly maxRecentInteractions = 24;
 
   constructor(rawConfig: SimulationConfig) {
-    this.config = sanitizeConfig(rawConfig);
+    const validation = validateConfig(rawConfig);
+    if (!validation.valid) {
+      throw new ConfigValidationError(validation.errors);
+    }
+    this.config = { ...validation.sanitized };
     this.observer = new ObservationalSubsystem(this.config.recordRawObservations);
 
     this.population = createFreshPopulation({
@@ -640,6 +669,8 @@ export class PalimpsestSimulation {
       interventions: this.observer.getInterventions(),
       recentInteractions: this.recentInteractions.slice(),
       rawObservationCount: this.observer.getRawObservations().length,
+      rawObservationsTruncated: this.observer.isRawObservationsTruncated(),
+      rawObservationsDropped: this.observer.getRawObservationsDropped(),
     };
   }
 
@@ -912,7 +943,10 @@ export class PalimpsestSimulation {
       this.config.numStates,
       this.config.numSymbols,
     );
-    const senderModalSymbols = computeModalSymbols(distribution.conditionalSymbolGivenState);
+    const senderModalSymbols = computeModalSymbols(
+      distribution.conditionalSymbolGivenState,
+      distribution.stateCounts,
+    );
     const efficiency = computeLearningEfficiency(
       this.currentTrainingRewards,
       this.config.numStates,
@@ -934,6 +968,8 @@ export class PalimpsestSimulation {
     let argmaxAgreementFounder: number | null = null;
     let semanticDriftStep: number | null = null;
     let semanticDriftCumulative: number | null = null;
+    let statesComparedPrev: number | null = null;
+    let statesComparedFounder: number | null = null;
 
     if (this.previousPopulation && this.previousMetrics) {
       compatibilityWithPrev = this.computeBidirectionalCompatibility(
@@ -944,10 +980,13 @@ export class PalimpsestSimulation {
       const prevComp = computeConventionSimilarityAndDrift(
         distribution.conditionalSymbolGivenState,
         this.previousMetrics.distribution.conditionalSymbolGivenState,
+        distribution.stateCounts,
+        this.previousMetrics.distribution.stateCounts,
       );
       ancestralSimilarityPrev = prevComp.similarity;
       semanticDriftStep = prevComp.drift;
       argmaxAgreementPrev = prevComp.argmaxAgreement;
+      statesComparedPrev = prevComp.statesCompared;
     }
 
     if (this.founderPopulation && this.founderMetrics) {
@@ -959,10 +998,13 @@ export class PalimpsestSimulation {
       const founderComp = computeConventionSimilarityAndDrift(
         distribution.conditionalSymbolGivenState,
         this.founderMetrics.distribution.conditionalSymbolGivenState,
+        distribution.stateCounts,
+        this.founderMetrics.distribution.stateCounts,
       );
       ancestralSimilarityFounder = founderComp.similarity;
       semanticDriftCumulative = founderComp.drift;
       argmaxAgreementFounder = founderComp.argmaxAgreement;
+      statesComparedFounder = founderComp.statesCompared;
     }
 
     const evalAccuracy = computeAccuracy(stdEval.observations);
@@ -993,6 +1035,8 @@ export class PalimpsestSimulation {
       argmaxAgreementFounder,
       semanticDriftStep,
       semanticDriftCumulative,
+      statesComparedPrev,
+      statesComparedFounder,
       archiveRecordCount: this.activeArchive ? this.activeArchive.retainedRecordCount : 0,
       archiveExposureApplied: this.archiveExposureIndex,
       distribution,
@@ -1143,6 +1187,54 @@ export function runLockedExperimentSuite(
   suiteConfig: ExperimentSuiteConfig,
   onProgress?: (completedTrials: number, totalTrials: number, label: string) => void,
 ): ExperimentSuiteResult {
+  const suiteErrors: Record<string, string> = {};
+
+  const baseCheck = validateConfig(suiteConfig.baseConfig);
+  if (!baseCheck.valid) {
+    for (const [k, v] of Object.entries(baseCheck.errors)) {
+      suiteErrors[`baseConfig.${k}`] = v;
+    }
+  }
+
+  if (
+    !Number.isFinite(suiteConfig.baseSeed) ||
+    !Number.isInteger(suiteConfig.baseSeed) ||
+    suiteConfig.baseSeed < 1 ||
+    suiteConfig.baseSeed > 0xffffffff
+  ) {
+    suiteErrors.baseSeed = 'Suite baseSeed must be a positive 32-bit integer (1 .. 4,294,967,295).';
+  }
+
+  if (
+    !Number.isFinite(suiteConfig.trialsPerCondition) ||
+    !Number.isInteger(suiteConfig.trialsPerCondition) ||
+    suiteConfig.trialsPerCondition < 1 ||
+    suiteConfig.trialsPerCondition > SUITE_MAX_TRIALS
+  ) {
+    suiteErrors.trialsPerCondition = `trialsPerCondition must be an integer between 1 and ${SUITE_MAX_TRIALS}.`;
+  }
+
+  if (!Array.isArray(suiteConfig.conditions) || suiteConfig.conditions.length === 0) {
+    suiteErrors.conditions = 'Suite must specify at least one experimental condition.';
+  } else {
+    const seen = new Set<string>();
+    for (const cond of suiteConfig.conditions) {
+      if (!VALID_CONDITION_SET.has(cond)) {
+        suiteErrors.conditions = `Invalid experimental condition: "${String(cond)}".`;
+        break;
+      }
+      if (seen.has(cond)) {
+        suiteErrors.conditions = `Duplicate experimental condition: "${cond}".`;
+        break;
+      }
+      seen.add(cond);
+    }
+  }
+
+  if (Object.keys(suiteErrors).length > 0) {
+    throw new ConfigValidationError(suiteErrors);
+  }
+
   const trials: ExperimentTrialResult[] = [];
   const totalTrials = suiteConfig.conditions.length * suiteConfig.trialsPerCondition;
   let completed = 0;

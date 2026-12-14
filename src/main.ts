@@ -678,6 +678,8 @@ function getEffectiveSnapshotForDisplay(): SimulationSnapshot | null {
     interventions: e.interventions,
     recentInteractions: [],
     rawObservationCount: 0,
+    rawObservationsTruncated: Boolean(e.rawObservationsTruncated),
+    rawObservationsDropped: e.rawObservationsDropped ?? 0,
   };
 }
 
@@ -1478,6 +1480,7 @@ function renderDiagnosticsIfOpen(): void {
       <div class="prop-item"><span class="prop-k">Last worker message</span><span class="prop-v mono">${lastWorkerMessageType}</span></div>
       <div class="prop-item"><span class="prop-k">Last message time</span><span class="prop-v mono">${lastWorkerMessageAt}</span></div>
       <div class="prop-item"><span class="prop-k">Active loop token</span><span class="prop-v mono">#${lastActiveLoopId}</span></div>
+      <div class="prop-item"><span class="prop-k">Raw observations</span><span class="prop-v mono">${snap ? `${snap.rawObservationCount.toLocaleString()}${snap.rawObservationsTruncated ? ` (truncated: ${snap.rawObservationsDropped.toLocaleString()} dropped)` : ''}` : '0'}</span></div>
       <div class="prop-item prop-full"><span class="prop-k">Last error / fallback note</span><span class="prop-v">${escapeHtml(lastRecordedError ?? transportInfo.fallbackReason ?? 'None')}</span></div>
     </div>
 
@@ -1497,6 +1500,8 @@ function renderDiagnosticsIfOpen(): void {
               isComplete: snap.isComplete,
               completedGenerations: snap.completedGenerations.length,
               rawObservationCount: snap.rawObservationCount,
+              rawObservationsTruncated: snap.rawObservationsTruncated,
+              rawObservationsDropped: snap.rawObservationsDropped,
               activeArchiveRecords: snap.activeArchiveSummary.retainedRecordCount,
             }
           : null,
@@ -2264,6 +2269,11 @@ function renderActiveCompletedInspector(snap: SimulationSnapshot): void {
 
     <div class="inspector-subsection">
       <div class="subsection-title">Export reproducible data</div>
+      ${
+        snap.rawObservationsTruncated
+          ? `<div class="dirty-notice" id="export-truncation-warning" role="status" style="margin-bottom:8px;">Raw observation log truncated at 50,000 entries (${snap.rawObservationsDropped.toLocaleString()} later observations dropped). Aggregate generation metrics remain exact.</div>`
+          : ''
+      }
       <div class="action-row">
         <button type="button" class="btn-primary btn-sm" id="btn-done-json">${icon('download', 13)} JSON</button>
         <button type="button" class="btn-secondary btn-sm" id="btn-done-csv">${icon('download', 13)} CSV</button>
@@ -2550,6 +2560,8 @@ worker.onmessage = (event: MessageEvent<WorkerToMainMessage>) => {
             interventions: msg.snapshot.interventions,
             finalAgents: msg.snapshot.agents,
             suiteResult: null,
+            rawObservationsTruncated: msg.snapshot.rawObservationsTruncated,
+            rawObservationsDropped: msg.snapshot.rawObservationsDropped,
           });
           renderLeftNavigation();
         }

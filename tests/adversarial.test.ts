@@ -9,12 +9,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALL_CONDITIONS,
+  ConfigValidationError,
   DEFAULT_CONFIG,
+  MAX_RAW_OBSERVATIONS,
   PalimpsestSimulation,
   SeededPRNG,
+  UNOBSERVED_MODAL_SYMBOL,
+  aggregateSuiteResults,
   applyPartialDeletion,
   computeConventionSimilarityAndDrift,
   computeLearningEfficiency,
+  computeModalSymbols,
   computeSymbolMeaningDistribution,
   exportMetricsToCSV,
   jensenShannonDivergenceBits,
@@ -290,9 +295,14 @@ describe('Adversarial: Metrics, JSD, Archive & CSV Edge Cases', () => {
     expect(() => jensenShannonDivergenceBits([0.5, 0.5], [1])).toThrow();
     expect(() => jensenShannonDivergenceBits([Number.NaN, 1], [0.5, 0.5])).toThrow();
 
-    // Convention similarity dimension mismatch returns safe sentinel
+    // Convention similarity dimension mismatch returns null metrics with 0 comparable states
     const mismatch = computeConventionSimilarityAndDrift([[1, 0]], [[1, 0], [0, 1]]);
-    expect(mismatch).toEqual({ similarity: 0, drift: 1, argmaxAgreement: 0 });
+    expect(mismatch).toEqual({
+      similarity: null,
+      drift: null,
+      argmaxAgreement: null,
+      statesCompared: 0,
+    });
 
     // Learning efficiency on empty reward array
     const emptyEff = computeLearningEfficiency([], 4);
@@ -493,5 +503,219 @@ describe('Adversarial: Storage schema validation, XSS escaping & Archive inspect
     directSim.runCurrentGeneration();
     const htmlDirect = renderArchiveInspectorHTML(directSim.getSnapshot());
     expect(htmlDirect).toContain('Direct Q-table copy (Gen 0)');
+  });
+});
+
+describe('Phase 1: Unseen states, raw-observation truncation, and engine-boundary validation', () => {
+  it('excludes unseen states from drift/similarity/argmax and uses UNOBSERVED_MODAL_SYMBOL sentinel', () => {
+    // Spec example: 8 states, only states 0 and 1 observed, and those two fully disagree
+    const obsA = [
+      { targetState: 0, transmittedSymbol: 0, deliveredSymbol: 0, receiverGuess: 0 },
+      { targetState: 0, transmittedSymbol: 0, deliveredSymbol: 0, receiverGuess: 0 },
+      { targetState: 1, transmittedSymbol: 1, deliveredSymbol: 1, receiverGuess: 1 },
+      { targetState: 1, transmittedSymbol: 1, deliveredSymbol: 1, receiverGuess: 1 },
+    ];
+    const obsB = [
+      { targetState: 0, transmittedSymbol: 1, deliveredSymbol: 1, receiverGuess: 0 },
+      { targetState: 0, transmittedSymbol: 1, deliveredSymbol: 1, receiverGuess: 0 },
+      { targetState: 1, transmittedSymbol: 0, deliveredSymbol: 0, receiverGuess: 1 },
+      { targetState: 1, transmittedSymbol: 0, deliveredSymbol: 0, receiverGuess: 1 },
+    ];
+
+    const distA = computeSymbolMeaningDistribution(obsA, 8, 8);
+    const distB = computeSymbolMeaningDistribution(obsB, 8, 8);
+
+    expect(distA.stateCounts).toEqual([2, 2, 0, 0, 0, 0, 0, 0]);
+    expect(distB.stateCounts).toEqual([2, 2, 0, 0, 0, 0, 0, 0]);
+
+    const modalA = computeModalSymbols(distA.conditionalSymbolGivenState, distA.stateCounts);
+    expect(modalA[0]).toBe(0);
+    expect(modalA[1]).toBe(1);
+    for (let s = 2; s < 8; s++) {
+      expect(modalA[s]).toBe(UNOBSERVED_MODAL_SYMBOL);
+    }
+
+    const comp = computeConventionSimilarityAndDrift(
+      distA.conditionalSymbolGivenState,
+      distB.conditionalSymbolGivenState,
+      distA.stateCounts,
+      distB.stateCounts,
+    );
+    expect(comp.statesCompared).toBe(2);
+    expect(comp.drift).toBeCloseTo(1.0, 9);
+    expect(comp.similarity).toBeCloseTo(0.0, 9);
+    expect(comp.argmaxAgreement).toBe(0);
+
+    // Zero mutually observed states -> null metrics
+    const obsOnlyState2 = [
+      { targetState: 2, transmittedSymbol: 2, deliveredSymbol: 2, receiverGuess: 2 },
+    ];
+    const distC = computeSymbolMeaningDistribution(obsOnlyState2, 8, 8);
+    const disjointComp = computeConventionSimilarityAndDrift(
+      distA.conditionalSymbolGivenState,
+      distC.conditionalSymbolGivenState,
+      distA.stateCounts,
+      distC.stateCounts,
+    );
+    expect(disjointComp).toEqual({
+      similarity: null,
+      drift: null,
+      argmaxAgreement: null,
+      statesCompared: 0,
+    });
+  });
+
+  it('tracks rawObservationsTruncated and rawObservationsDropped when exceeding MAX_RAW_OBSERVATIONS', () => {
+    // 6 gens * (9000 train + 100 std eval + 100 abl eval) = 55,200 total observations > 50,000 cap
+    const sim = new PalimpsestSimulation({
+      ...DEFAULT_CONFIG,
+      seed: 101,
+      mode: 'locked_experiment',
+      condition: 'no_archive',
+      numSenders: 1,
+      numReceivers: 1,
+      generations: 6,
+      trainingStepsPerGen: 9000,
+      evaluationStepsPerGen: 100,
+      archiveExposureSteps: 0,
+      recordRawObservations: true,
+    });
+    sim.runToCompletion();
+
+    const expectedTotal = 6 * (9000 + 200);
+    const expectedDropped = expectedTotal - MAX_RAW_OBSERVATIONS;
+
+    const snap = sim.getSnapshot();
+    expect(snap.rawObservationCount).toBe(MAX_RAW_OBSERVATIONS);
+    expect(snap.rawObservationsTruncated).toBe(true);
+    expect(snap.rawObservationsDropped).toBe(expectedDropped);
+
+    const bundle = sim.buildExportBundle();
+    expect(bundle.rawObservations).toHaveLength(MAX_RAW_OBSERVATIONS);
+    expect(bundle.rawObservationsTruncated).toBe(true);
+    expect(bundle.rawObservationsDropped).toBe(expectedDropped);
+  });
+
+  it('throws ConfigValidationError at PalimpsestSimulation constructor boundary instead of silent clamping', () => {
+    expect(() => new PalimpsestSimulation({ ...DEFAULT_CONFIG, numStates: 99 })).toThrow(
+      ConfigValidationError,
+    );
+    expect(() => new PalimpsestSimulation({ ...DEFAULT_CONFIG, learningRate: 7 })).toThrow(
+      ConfigValidationError,
+    );
+    expect(() => new PalimpsestSimulation({ ...DEFAULT_CONFIG, seed: 2 ** 40 })).toThrow(
+      ConfigValidationError,
+    );
+
+    try {
+      new PalimpsestSimulation({ ...DEFAULT_CONFIG, numStates: 99, learningRate: 7 });
+      expect.unreachable('Should have thrown ConfigValidationError');
+    } catch (err) {
+      expect(err).toBeInstanceOf(ConfigValidationError);
+      const cve = err as ConfigValidationError;
+      expect(cve.errors.numStates).toBeTruthy();
+      expect(cve.errors.learningRate).toBeTruthy();
+    }
+  });
+
+  it('validates suiteConfig strictly in runLockedExperimentSuite and throws ConfigValidationError', () => {
+    const validBase = {
+      ...DEFAULT_CONFIG,
+      generations: 1,
+      trainingStepsPerGen: 20,
+      evaluationStepsPerGen: 20,
+    };
+
+    // Invalid baseConfig
+    expect(() =>
+      runLockedExperimentSuite({
+        baseSeed: 100,
+        trialsPerCondition: 1,
+        pairedSeeds: true,
+        conditions: ['no_archive'],
+        baseConfig: { ...validBase, numStates: 99 },
+      }),
+    ).toThrow(ConfigValidationError);
+
+    // Invalid trialsPerCondition (0, >1000, non-integer)
+    for (const badTrials of [0, -1, 1001, 1.5, Number.NaN]) {
+      expect(() =>
+        runLockedExperimentSuite({
+          baseSeed: 100,
+          trialsPerCondition: badTrials,
+          pairedSeeds: true,
+          conditions: ['no_archive'],
+          baseConfig: validBase,
+        }),
+      ).toThrow(ConfigValidationError);
+    }
+
+    // Empty conditions
+    expect(() =>
+      runLockedExperimentSuite({
+        baseSeed: 100,
+        trialsPerCondition: 1,
+        pairedSeeds: true,
+        conditions: [],
+        baseConfig: validBase,
+      }),
+    ).toThrow(ConfigValidationError);
+
+    // Duplicate conditions
+    expect(() =>
+      runLockedExperimentSuite({
+        baseSeed: 100,
+        trialsPerCondition: 1,
+        pairedSeeds: true,
+        conditions: ['no_archive', 'no_archive'],
+        baseConfig: validBase,
+      }),
+    ).toThrow(ConfigValidationError);
+
+    // Invalid condition enum
+    expect(() =>
+      runLockedExperimentSuite({
+        baseSeed: 100,
+        trialsPerCondition: 1,
+        pairedSeeds: true,
+        conditions: ['bogus' as SimulationConfig['condition']],
+        baseConfig: validBase,
+      }),
+    ).toThrow(ConfigValidationError);
+  });
+
+  it('returns null aggregate stats for zero-trial conditions and for post-generation metrics when generations=1', () => {
+    // Zero-trial condition -> all numeric means/SDs must be null (never 0)
+    const emptyAgg = aggregateSuiteResults(['no_archive'], [])[0]!;
+    expect(emptyAgg.trialCount).toBe(0);
+    expect(emptyAgg.finalEvalAccuracyMean).toBeNull();
+    expect(emptyAgg.finalEvalAccuracySD).toBeNull();
+    expect(emptyAgg.finalAblatedAccuracyMean).toBeNull();
+    expect(emptyAgg.postGenEarlyAccuracyMean).toBeNull();
+    expect(emptyAgg.postGenLearningAUCMean).toBeNull();
+    expect(emptyAgg.finalNMIMean).toBeNull();
+
+    // Single-generation suite -> final metrics populated, post-generation metrics strictly null
+    const suite = runLockedExperimentSuite({
+      baseSeed: 202,
+      trialsPerCondition: 2,
+      pairedSeeds: true,
+      conditions: ['no_archive'],
+      baseConfig: {
+        ...DEFAULT_CONFIG,
+        generations: 1,
+        trainingStepsPerGen: 30,
+        evaluationStepsPerGen: 30,
+      },
+    });
+    const agg = suite.aggregates[0]!;
+    expect(agg.trialCount).toBe(2);
+    expect(agg.finalEvalAccuracyMean).not.toBeNull();
+    expect(agg.finalNMIMean).not.toBeNull();
+    expect(agg.postGenEarlyAccuracyMean).toBeNull();
+    expect(agg.postGenEarlyAccuracySD).toBeNull();
+    expect(agg.postGenLearningAUCMean).toBeNull();
+    expect(agg.postGenLearningAUCSD).toBeNull();
+    expect(agg.postGenCompatibilityPrevMean).toBeNull();
   });
 });

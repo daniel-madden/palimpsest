@@ -122,12 +122,16 @@ export function renderGenealogySVG(
       const glyphSize = count > 6 ? 9.5 : 10.5;
       for (let s = 0; s < count; s++) {
         const sym = node.senderModalSymbols[s]!;
+        const unobserved = sym < 0;
+        const strokeColor = unobserved ? LAB_COLORS.borderStrong : getDiscreteColor(sym);
+        const textColor = unobserved ? LAB_COLORS.inkMuted : getDiscreteColor(sym);
+        const glyph = unobserved ? '—' : getSymbolGlyph(sym);
         const sx = x + 7 + s * swatchW;
         const sy = y + 72;
         svgParts.push(
-          `<rect x="${sx}" y="${sy}" width="${Math.max(12, swatchW - 2)}" height="28" fill="#151917" stroke="${getDiscreteColor(sym)}" stroke-width="1" />`,
+          `<rect x="${sx}" y="${sy}" width="${Math.max(12, swatchW - 2)}" height="28" fill="#151917" stroke="${strokeColor}" stroke-width="1" />`,
           `<text x="${sx + Math.max(12, swatchW - 2) / 2}" y="${sy + 11}" text-anchor="middle" fill="${LAB_COLORS.inkMuted}" font-family="IBM Plex Mono, monospace" font-size="7.5">S${s}</text>`,
-          `<text x="${sx + Math.max(12, swatchW - 2) / 2}" y="${sy + 23}" text-anchor="middle" fill="${getDiscreteColor(sym)}" font-family="IBM Plex Mono, monospace" font-size="${glyphSize}" font-weight="600">${getSymbolGlyph(sym)}</text>`,
+          `<text x="${sx + Math.max(12, swatchW - 2) / 2}" y="${sy + 23}" text-anchor="middle" fill="${textColor}" font-family="IBM Plex Mono, monospace" font-size="${glyphSize}" font-weight="600">${glyph}</text>`,
         );
       }
     } else {

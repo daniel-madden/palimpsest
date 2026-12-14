@@ -162,6 +162,7 @@ export function computeSymbolMeaningDistribution(
 
   return {
     jointCounts,
+    stateCounts,
     jointProb,
     conditionalSymbolGivenState,
     conditionalGuessGivenSymbol,
@@ -197,17 +198,40 @@ export function computeChanceBaseline(numStates: number): number {
 }
 
 /**
- * Compute modal symbol per state from conditional P(m | s).
+ * Sentinel value returned by `computeModalSymbols()` for any state that had
+ * zero evaluation observations (instead of spuriously defaulting to symbol 0).
  */
-export function computeModalSymbols(conditionalSymbolGivenState: readonly (readonly number[])[]): number[] {
-  return conditionalSymbolGivenState.map((row) => {
+export const UNOBSERVED_MODAL_SYMBOL = -1;
+
+/**
+ * Compute modal symbol per state from conditional P(m | s).
+ * When `stateCounts` is provided, states with count <= 0 receive
+ * `UNOBSERVED_MODAL_SYMBOL` (-1) instead of defaulting to symbol 0.
+ */
+export function computeModalSymbols(
+  conditionalSymbolGivenState: readonly (readonly number[])[],
+  stateCounts?: readonly number[],
+): number[] {
+  return conditionalSymbolGivenState.map((row, s) => {
+    if (stateCounts && (stateCounts[s] ?? 0) <= 0) {
+      return UNOBSERVED_MODAL_SYMBOL;
+    }
+    if (row.length === 0) {
+      return UNOBSERVED_MODAL_SYMBOL;
+    }
+    let rowSum = 0;
     let bestIdx = 0;
     let bestVal = -Infinity;
     for (let m = 0; m < row.length; m++) {
-      if (row[m]! > bestVal + 1e-12) {
-        bestVal = row[m]!;
+      const val = row[m]!;
+      rowSum += val;
+      if (val > bestVal + 1e-12) {
+        bestVal = val;
         bestIdx = m;
       }
+    }
+    if (rowSum <= EPS) {
+      return UNOBSERVED_MODAL_SYMBOL;
     }
     return bestIdx;
   });
@@ -217,8 +241,14 @@ export function computeModalSymbols(conditionalSymbolGivenState: readonly (reado
  * Compute ancestral convention similarity and semantic drift between two
  * sender conditional distributions P_curr(m | s) and P_ref(m | s).
  *
- * Similarity = 1 - (1 / |S|) * sum_s JSD_2(P_curr(.|s) || P_ref(.|s)) in [0, 1]
- * SemanticDrift = 1 - Similarity in [0, 1]
+ * Only states observed in BOTH distributions (`currentStateCounts[s] > 0 &&
+ * referenceStateCounts[s] > 0`) are included so uniform fallback rows for unseen
+ * states cannot dilute drift or inflate similarity and argmax agreement.
+ *
+ * Returns `null` metrics and `statesCompared: 0` when no states are comparable.
+ *
+ * Similarity = 1 - (1 / statesCompared) * sum_{s in S_both} JSD_2(P_curr(.|s) || P_ref(.|s))
+ * SemanticDrift = 1 - Similarity
  *
  * Note: Symbol identities are NOT permuted. Two populations with distinct optimal
  * bijections will have high semantic drift and low ancestral similarity.
@@ -226,31 +256,49 @@ export function computeModalSymbols(conditionalSymbolGivenState: readonly (reado
 export function computeConventionSimilarityAndDrift(
   currentCond: readonly (readonly number[])[],
   referenceCond: readonly (readonly number[])[],
+  currentStateCounts?: readonly number[],
+  referenceStateCounts?: readonly number[],
 ): {
-  similarity: number;
-  drift: number;
-  argmaxAgreement: number;
+  similarity: number | null;
+  drift: number | null;
+  argmaxAgreement: number | null;
+  statesCompared: number;
 } {
   const numStates = currentCond.length;
   if (numStates === 0 || numStates !== referenceCond.length) {
-    return { similarity: 0, drift: 1, argmaxAgreement: 0 };
+    return { similarity: null, drift: null, argmaxAgreement: null, statesCompared: 0 };
   }
   let totalJsd = 0;
   let argmaxMatches = 0;
-  const currModal = computeModalSymbols(currentCond);
-  const refModal = computeModalSymbols(referenceCond);
+  let statesCompared = 0;
+  const currModal = computeModalSymbols(currentCond, currentStateCounts);
+  const refModal = computeModalSymbols(referenceCond, referenceStateCounts);
 
   for (let s = 0; s < numStates; s++) {
+    const currSeen = currentStateCounts
+      ? (currentStateCounts[s] ?? 0) > 0
+      : currModal[s] !== UNOBSERVED_MODAL_SYMBOL;
+    const refSeen = referenceStateCounts
+      ? (referenceStateCounts[s] ?? 0) > 0
+      : refModal[s] !== UNOBSERVED_MODAL_SYMBOL;
+    if (!currSeen || !refSeen) {
+      continue;
+    }
+    statesCompared += 1;
     totalJsd += jensenShannonDivergenceBits(currentCond[s]!, referenceCond[s]!);
     if (currModal[s] === refModal[s]) {
       argmaxMatches += 1;
     }
   }
 
-  const drift = Math.min(1, Math.max(0, totalJsd / numStates));
+  if (statesCompared === 0) {
+    return { similarity: null, drift: null, argmaxAgreement: null, statesCompared: 0 };
+  }
+
+  const drift = Math.min(1, Math.max(0, totalJsd / statesCompared));
   const similarity = Math.min(1, Math.max(0, 1 - drift));
-  const argmaxAgreement = argmaxMatches / numStates;
-  return { similarity, drift, argmaxAgreement };
+  const argmaxAgreement = argmaxMatches / statesCompared;
+  return { similarity, drift, argmaxAgreement, statesCompared };
 }
 
 /**
@@ -372,7 +420,9 @@ export function meanAndSD(values: readonly number[]): { mean: number; sd: number
 
 /**
  * Aggregate multi-trial locked experiment results by condition.
- * Post-generation metrics average over generations g >= 1 (where inheritance applies).
+ * Post-generation metrics average strictly over generations g >= 1 (where inheritance
+ * applies); when a run has only 1 generation (g = 0), post-generation stats are null.
+ * When a condition has zero trials, all numeric statistics are null (never 0).
  */
 export function aggregateSuiteResults(
   conditions: readonly ExperimentalCondition[],
@@ -398,13 +448,14 @@ export function aggregateSuiteResults(
       finalNMIs.push(last.normalizedMutualInformation);
 
       const postGens = gens.filter((g) => g.generation >= 1);
-      const targetSet = postGens.length > 0 ? postGens : gens;
-      postGenEarly.push(
-        targetSet.reduce((s, g) => s + g.earlyTrainingAccuracy, 0) / targetSet.length,
-      );
-      postGenAUC.push(
-        targetSet.reduce((s, g) => s + g.learningEfficiencyAUC, 0) / targetSet.length,
-      );
+      if (postGens.length > 0) {
+        postGenEarly.push(
+          postGens.reduce((s, g) => s + g.earlyTrainingAccuracy, 0) / postGens.length,
+        );
+        postGenAUC.push(
+          postGens.reduce((s, g) => s + g.learningEfficiencyAUC, 0) / postGens.length,
+        );
+      }
 
       const compatVals = postGens
         .map((g) => g.compatibilityWithPrev)
@@ -428,11 +479,11 @@ export function aggregateSuiteResults(
       }
     }
 
-    const accStats = meanAndSD(finalAccs);
-    const ablStats = meanAndSD(finalAblated);
-    const nmiStats = meanAndSD(finalNMIs);
-    const earlyStats = meanAndSD(postGenEarly);
-    const aucStats = meanAndSD(postGenAUC);
+    const accStats = finalAccs.length > 0 ? meanAndSD(finalAccs) : null;
+    const ablStats = finalAblated.length > 0 ? meanAndSD(finalAblated) : null;
+    const nmiStats = finalNMIs.length > 0 ? meanAndSD(finalNMIs) : null;
+    const earlyStats = postGenEarly.length > 0 ? meanAndSD(postGenEarly) : null;
+    const aucStats = postGenAUC.length > 0 ? meanAndSD(postGenAUC) : null;
     const compatStats = postGenCompat.length > 0 ? meanAndSD(postGenCompat) : null;
     const simStats = postGenSim.length > 0 ? meanAndSD(postGenSim) : null;
     const driftStats = postGenDrift.length > 0 ? meanAndSD(postGenDrift) : null;
@@ -440,16 +491,16 @@ export function aggregateSuiteResults(
     return {
       condition,
       trialCount: condTrials.length,
-      finalEvalAccuracyMean: accStats.mean,
-      finalEvalAccuracySD: accStats.sd,
-      finalAblatedAccuracyMean: ablStats.mean,
-      finalAblatedAccuracySD: ablStats.sd,
-      postGenEarlyAccuracyMean: earlyStats.mean,
-      postGenEarlyAccuracySD: earlyStats.sd,
-      postGenLearningAUCMean: aucStats.mean,
-      postGenLearningAUCSD: aucStats.sd,
-      finalNMIMean: nmiStats.mean,
-      finalNMISD: nmiStats.sd,
+      finalEvalAccuracyMean: accStats ? accStats.mean : null,
+      finalEvalAccuracySD: accStats ? accStats.sd : null,
+      finalAblatedAccuracyMean: ablStats ? ablStats.mean : null,
+      finalAblatedAccuracySD: ablStats ? ablStats.sd : null,
+      postGenEarlyAccuracyMean: earlyStats ? earlyStats.mean : null,
+      postGenEarlyAccuracySD: earlyStats ? earlyStats.sd : null,
+      postGenLearningAUCMean: aucStats ? aucStats.mean : null,
+      postGenLearningAUCSD: aucStats ? aucStats.sd : null,
+      finalNMIMean: nmiStats ? nmiStats.mean : null,
+      finalNMISD: nmiStats ? nmiStats.sd : null,
       postGenCompatibilityPrevMean: compatStats ? compatStats.mean : null,
       postGenCompatibilityPrevSD: compatStats ? compatStats.sd : null,
       postGenAncestralSimilarityPrevMean: simStats ? simStats.mean : null,
