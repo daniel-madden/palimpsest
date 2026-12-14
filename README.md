@@ -43,6 +43,22 @@ For a plain-language walkthrough of the interface, see [`HELP.md`](HELP.md) (als
 
 ---
 
+## First Contact in screenshots
+
+![First Contact running with four possible states, one sender, one receiver, and the activity feed](verification_evidence/screenshots/03_active_communication.png)
+
+**Follow one exchange.** The activity feed shows what the sender saw, which symbol it sent, and whether the receiver guessed the right state.
+
+![Paused simulation with the sender’s learned state-to-symbol associations and Q-table in the right panel](verification_evidence/screenshots/05_selected_sender_inspector.png)
+
+**Inspect the sender.** Pause and select **Sender 0** to see which symbol it favors for each state. The Q-table shows the estimated reward for each possible choice.
+
+![Results comparing 100% accuracy with the normal channel and 27.5% with randomized symbols](verification_evidence/screenshots/08_completed_results.png)
+
+**Test whether the symbols matter.** In this run, the receiver guessed correctly 100% of the time. With both agents’ policies held fixed, randomizing the symbols dropped accuracy to 27.5%, close to the 25% chance baseline.
+
+---
+
 ## How the Simulation Works
 
 Each generation consists of a population of **Sender** and **Receiver** agents playing a repeated referential signaling game:
