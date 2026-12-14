@@ -2711,6 +2711,8 @@ worker.onmessage = (event: MessageEvent<WorkerToMainMessage>) => {
             experimentName: activePreset.title,
             presetId: activePreset.id,
             executedAtIso: new Date().toISOString(),
+            executionEnvironment:
+              typeof navigator !== 'undefined' ? navigator.userAgent : 'headless-node',
             kind: 'single_run',
             config: msg.snapshot.config,
             generations: msg.snapshot.completedGenerations,
@@ -2768,6 +2770,8 @@ worker.onmessage = (event: MessageEvent<WorkerToMainMessage>) => {
         experimentName: `${activePreset.title} (Comparison Suite)`,
         presetId: activePreset.id,
         executedAtIso: new Date().toISOString(),
+        executionEnvironment:
+          typeof navigator !== 'undefined' ? navigator.userAgent : 'headless-node',
         kind: 'locked_suite',
         config: msg.result.suiteConfig.baseConfig,
         generations: [],

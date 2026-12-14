@@ -27,6 +27,7 @@ export interface SavedResultEntry {
   readonly experimentName: string;
   readonly presetId: PresetId;
   readonly executedAtIso: string;
+  readonly executionEnvironment?: string;
   readonly kind: 'single_run' | 'locked_suite';
   readonly config: SimulationConfig;
   readonly generations: GenerationMetrics[];
@@ -115,7 +116,8 @@ export class ResultsStore {
       softwareVersion: SOFTWARE_VERSION,
       exportedAtIso: new Date().toISOString(),
       executionEnvironment:
-        typeof navigator !== 'undefined' ? navigator.userAgent : 'headless-node',
+        entry.executionEnvironment ??
+        (typeof navigator !== 'undefined' ? navigator.userAgent : 'headless-node'),
       mode: entry.config.mode,
       seed: entry.config.seed,
       agentArchitecture: entry.config.agentArchitecture,

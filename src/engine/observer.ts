@@ -161,6 +161,8 @@ function escapeCsvCell(value: string | number | null): string {
 
 /**
  * Serialize per-generation metrics (or multi-trial suite results) into clean RFC-4180 CSV.
+ * Includes full configuration parameters and suite metadata so every exported table is
+ * self-describing and replayable without external context.
  */
 export function exportMetricsToCSV(bundle: ReproducibleExportBundle): string {
   const headers = [
@@ -173,6 +175,20 @@ export function exportMetricsToCSV(bundle: ReproducibleExportBundle): string {
     'generation',
     'num_states',
     'num_symbols',
+    'num_senders',
+    'num_receivers',
+    'learning_rate',
+    'archive_learning_rate',
+    'exploration_rate',
+    'initial_q_value',
+    'training_steps_per_gen',
+    'evaluation_steps_per_gen',
+    'archive_capacity',
+    'archive_exposure_steps',
+    'archive_exposure_mode',
+    'archive_deletion_fraction',
+    'paired_seeds',
+    'suite_base_seed',
     'chance_baseline',
     'eval_accuracy',
     'ablated_accuracy',
@@ -193,8 +209,13 @@ export function exportMetricsToCSV(bundle: ReproducibleExportBundle): string {
     'argmax_agreement_founder',
     'semantic_drift_step',
     'semantic_drift_cumulative',
+    'states_compared_prev',
+    'states_compared_founder',
     'archive_record_count',
     'archive_exposure_applied',
+    'unique_archive_records_exposed',
+    'archive_replay_factor',
+    'converged',
   ];
 
   const rows: string[] = [headers.map(escapeCsvCell).join(',')];
@@ -204,6 +225,7 @@ export function exportMetricsToCSV(bundle: ReproducibleExportBundle): string {
     seed: number,
     g: GenerationMetrics,
     cfg: SimulationConfig,
+    suiteMeta: { pairedSeeds: boolean; baseSeed: number } | null,
   ) => {
     const vals: (string | number | null)[] = [
       bundle.softwareVersion,
@@ -215,6 +237,20 @@ export function exportMetricsToCSV(bundle: ReproducibleExportBundle): string {
       g.generation,
       cfg.numStates,
       cfg.numSymbols,
+      cfg.numSenders,
+      cfg.numReceivers,
+      cfg.learningRate,
+      cfg.archiveLearningRate,
+      cfg.explorationRate,
+      cfg.initialQValue,
+      cfg.trainingStepsPerGen,
+      cfg.evaluationStepsPerGen,
+      cfg.archiveCapacity,
+      cfg.archiveExposureSteps,
+      cfg.archiveExposureMode,
+      cfg.archiveDeletionFraction,
+      suiteMeta ? (suiteMeta.pairedSeeds ? 'true' : 'false') : null,
+      suiteMeta ? suiteMeta.baseSeed : null,
       g.chanceBaseline,
       g.evalAccuracy,
       g.ablatedAccuracy,
@@ -235,21 +271,36 @@ export function exportMetricsToCSV(bundle: ReproducibleExportBundle): string {
       g.argmaxAgreementFounder,
       g.semanticDriftStep,
       g.semanticDriftCumulative,
+      g.statesComparedPrev,
+      g.statesComparedFounder,
       g.archiveRecordCount,
       g.archiveExposureApplied,
+      g.uniqueArchiveRecordsExposed,
+      g.archiveReplayFactor,
+      g.converged ? 'true' : 'false',
     ];
     rows.push(vals.map(escapeCsvCell).join(','));
   };
 
   if (bundle.suiteResult && bundle.suiteResult.trials.length > 0) {
+    const suiteMeta = {
+      pairedSeeds: bundle.suiteResult.suiteConfig.pairedSeeds,
+      baseSeed: bundle.suiteResult.suiteConfig.baseSeed,
+    };
     for (const trial of bundle.suiteResult.trials) {
       for (const g of trial.generations) {
-        pushGenRow(trial.trialIndex, trial.seed, g, bundle.suiteResult.suiteConfig.baseConfig);
+        pushGenRow(
+          trial.trialIndex,
+          trial.seed,
+          g,
+          bundle.suiteResult.suiteConfig.baseConfig,
+          suiteMeta,
+        );
       }
     }
   } else {
     for (const g of bundle.generations) {
-      pushGenRow(0, bundle.seed, g, bundle.config);
+      pushGenRow(0, bundle.seed, g, bundle.config, null);
     }
   }
 
