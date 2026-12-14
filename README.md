@@ -1,8 +1,20 @@
 # PALIMPSEST
 
-**PALIMPSEST** (`v0.2.0`) is a lightweight, open-source, browser-based artificial-life signaling laboratory built with TypeScript, Vite, Three.js, and Web Workers.
+**PALIMPSEST** is an open-source, browser-based artificial-life laboratory for studying how symbolic communication emerges, how conventions survive generational turnover, and whether artificial agents can inherit communication habits from earlier populations without inheriting their learned state.
 
-It is designed as a **minimum viable scientific laboratory** for investigating emergent symbolic communication, informational inheritance across generational turnover, semantic drift, and reproducible computational experimentation—without external LLM APIs or heavyweight dependencies.
+Built with TypeScript, Vite, Three.js, and Web Workers, it runs entirely in your browser with no external AI APIs or heavyweight dependencies.
+
+---
+
+## Background & Origin
+
+PALIMPSEST grew out of two conceptual essays—*What If Neuralese Has Ancestors?* and *Neuralese, Meet Wakese*—which asked three foundational questions:
+
+1. How do shared symbolic conventions emerge between artificial systems from scratch?
+2. When earlier populations disappear, can records of their interactions shape the language developed by later generations?
+3. How can human observers independently verify what artificial agents are communicating without trusting the agents' own reports?
+
+Rather than leaving those questions purely theoretical, PALIMPSEST turns them into a small, inspectable, reproducible laboratory. The name comes from the historical practice of scraping or washing a manuscript so the parchment can be reused while faint traces of the original writing remain underneath—much like wiping an agent's learned memory clean while leaving behind logs of its past interactions.
 
 ---
 
@@ -25,243 +37,122 @@ npm run build
 npm run preview -- --host 127.0.0.1 --port 4173
 ```
 
-Open the URL printed by Vite in your browser. From **Home**, choose **Run the introductory demo** (*First Contact*, genuine untrained learning agents) or **Watch fixed-policy control** (*Known Working Communication*, a predefined positive control), or jump directly to **Custom Laboratory** and **Scientific Self-Tests**.
+Open the local URL printed by Vite in your browser. From **Home**, start with **Run the introductory demo** (*First Contact*) or **Watch fixed-policy control** (*Known Working Communication*), or jump directly into **Custom Laboratory** and **Scientific Self-Tests**.
 
-For a plain-language walkthrough of the interface, see [`HELP.md`](HELP.md) (also integrated inside the app's **Help** workspace).
-
----
-
-## 1. Scientific Objective
-
-PALIMPSEST investigates the following empirical question:
-
-> *Do newly initialized, learned-state-reset artificial agents develop measurably different symbolic communication conventions (or different learning dynamics, cross-generational compatibility, and semantic drift) after exposure to interaction records produced by earlier agent populations?*
-
-The simulator makes **no assumption** that informational inheritance improves coordination, preserves ancestral conventions, or outperforms de novo learning across all hyperparameter regimes. Depending on population size, archive capacity, exposure mode, exploration rate, learning rate, and state-space cardinality, experiments can yield **positive, negative, or inconclusive** results.
-
-### Guided Experiments & Built-In Verification
-
-- **Positive Control — Known Working Communication:** Fixed one-to-one policy demonstrating reliable sender–receiver signaling (`100%` intact, ~`25%` ablated) before testing emergence.
-- **Experiment 01 — First Contact:** Untrained sender and receiver learning from scratch against a `25%` chance baseline.
-- **Experiment 02 — Radio Silence:** Frozen communication-ablation control verifying causal reliance on transmitted symbols.
-- **Experiment 03 — Ancestral Memory:** Multi-generation archive inheritance comparing `no_archive`, `authentic_archive`, and `direct_state_transfer`.
-- **Experiment 04 — Shattered Archives:** Archive perturbation comparing `authentic_archive`, `randomized_archive`, and `partial_deletion`.
-- **Experiment 05 — Custom Laboratory:** Full parameter configuration, regime advisories, sandbox interventions, and locked multi-trial suites across all six conditions.
-- **Scientific Self-Tests:** 12 live in-browser software correctness checks (11 shared directly with Vitest in `src/engine/selfTests.ts` + 1 live browser worker round-trip check).
+For a plain-language walkthrough of the interface, see [`HELP.md`](HELP.md) (also built directly into the app's **Help** workspace).
 
 ---
 
-## 2. Simulation Architecture
+## How the Simulation Works
 
-### 2.1 Headless Engine Independence & Resilient Transport
+Each generation consists of a population of **Sender** and **Receiver** agents playing a repeated referential signaling game:
 
-All simulation dynamics live in `src/engine/` with zero dependency on `window`, the DOM, Three.js, `Math.random()`, or graphical frame rate. Engine entry points (`PalimpsestSimulation`, `runLockedExperimentSuite`) strictly validate all inputs via `validateConfig()` and throw `ConfigValidationError` on out-of-range parameters rather than silently clamping.
+1. **State Observation:** The environment picks a random world state and pairs one Sender with one Receiver.
+2. **Signal Production:** The Sender sees *only* the world state and chooses one arbitrary symbol to transmit based on its internal lookup table.
+3. **Signal Decoding:** The Receiver sees *only* the symbol and guesses which world state the Sender observed.
+4. **Reinforcement:** Both agents receive a binary reward (success or failure) and update their lookup tables accordingly. Occasionally, agents explore random choices instead of picking their highest-scoring option.
 
-In the browser, `SimulationTransport` (`src/worker/simTransport.ts`) runs `SimRuntime` inside an inline bundled IIFE Web Worker (`src/worker/simWorker.ts?worker&inline`) with pre-ready message queuing and automatic failover to an asynchronous main-thread `SimRuntime` if a host blocks Web Workers. The Three.js isometric viewport (`src/viz/WorldViewport.ts`) and 2D charts (`src/ui/charts.ts`) consume only immutable snapshots and read-only visual event batches; visualization never mutates simulation state or PRNG streams.
+There are no neural networks, language models, or pre-programmed dictionaries. Any shared meaning has to emerge through trial and error.
 
-### 2.2 Referential Signaling Game & Tabular Learning
+### Generational Turnover & Archives
 
-Each generation consists of $N_S$ discrete **Sender** agents and $N_R$ discrete **Receiver** agents interacting over $|S|$ world states and $|M|$ arbitrary discrete symbols:
-
-1. **State Observation**: The environment samples a target state $s \sim \text{Uniform}(\{0, \dots, |S|-1\})$, a sender $i$, and a receiver $j$.
-2. **Signal Production**: Sender $i$ observes *only* $s$ and selects symbol $m \in \{0, \dots, |M|-1\}$ via $\varepsilon$-greedy selection over its tabular value table $Q_S^{(i)}(s, m)$ (with deterministic PRNG tie-breaking).
-3. **Signal Decoding**: Receiver $j$ observes *only* $m$ and selects state guess $\hat{s} \in \{0, \dots, |S|-1\}$ via $\varepsilon$-greedy selection over $Q_R^{(j)}(m, \hat{s})$.
-4. **Reinforcement**: Both agents receive binary coordination reward $r = \mathbb{I}(\hat{s} = s) \in \{0, 1\}$ and apply incremental tabular updates:
-   $$Q_S^{(i)}(s, m) \leftarrow Q_S^{(i)}(s, m) + \alpha \big(r - Q_S^{(i)}(s, m)\big)$$
-   $$Q_R^{(j)}(m, \hat{s}) \leftarrow Q_R^{(j)}(m, \hat{s}) + \alpha \big(r - Q_R^{(j)}(m, \hat{s})\big)$$
-
-All Q-tables initialize uniformly to $Q_0 = 0.5$ (configurable). No neural networks or external LLM APIs are used.
-
-### 2.3 Information Isolation Invariant
-
-To prevent unintended information leakage between senders and receivers:
-
-- `ReceiverAgent.selectState(deliveredSymbol, rng, explorationRate, frozen)` does **not** accept `targetState` and holds no reference to any sender, the environment, or the observational subsystem.
-- During archive exposure, receivers update $Q_R(m, a_{\text{arch}})$ using only the archived symbol $m$, archived receiver action $a_{\text{arch}}$, and scalar outcome $r$, never inspecting hidden ground-truth target states on failed ancestral episodes.
-- Every generation undergoes a **communication ablation evaluation** where delivered channel symbols are replaced with uniform random symbols; accuracy must collapse to chance $1/|S|$.
-
-### 2.4 Population Replacement & Complete Learned-State Reset
-
-At each generation boundary $g \to g+1$:
-
-- The concluding generation undergoes frozen evaluation ($\varepsilon = 0$, no Q-table updates) and records its tail interaction buffer (up to `archiveCapacity` episodes) as `(state, symbol, receiverAction, reward)`.
-- Under all conditions except `direct_state_transfer`, brand-new `SenderAgent` and `ReceiverAgent` instances are allocated with fresh IDs and all Q-table entries reset strictly to `initialQValue`.
-- If an archive bundle is provided, the new generation completes either `archiveExposureSteps` updates (replaying retained records if fewer, under default `archiveExposureMode = 'fixed_updates'`) or $\min(\text{archiveExposureSteps}, \text{retainedRecordCount})$ updates with zero replay (under `archiveExposureMode = 'single_pass'`) before live signaling begins.
-
-### 2.5 Separate Observational Subsystem
-
-`ObservationalSubsystem` (`src/engine/observer.ts`) records ground-truth observations, per-generation metrics, genealogy lineage, and sandbox interventions strictly as a one-way tap; agents have no read access to it. Raw per-step observations are capped in memory at `MAX_RAW_OBSERVATIONS = 50,000` to prevent browser OOM on long runs; whenever the cap is exceeded, `rawObservationsTruncated` and `rawObservationsDropped` are recorded in snapshots/exports and surfaced visibly in the export UI and diagnostics while aggregate generation metrics remain exact.
-
-### 2.6 Security Hardening
-
-- All dynamic UI HTML rendering routes through `src/ui/safeHtml.ts` (`html` auto-escaping tagged template, explicit `raw()` for static icons, and prototype-safe `safeLabel()`).
-- Persisted `localStorage` entries are strictly validated on load by `isValidSavedResultEntry()` (`src/ui/resultsStore.ts`), dropping tampered or schema-invalid payloads.
-- Production builds inject a build-only `Content-Security-Policy` meta tag via `vite.config.ts` (`default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; connect-src 'self'`).
+At the end of each generation, the entire population is replaced and all learned lookup tables are wiped clean (except in the direct-transfer control). What can survive across generations is an **archive**—a log of past interactions recording the world state, the symbol sent, the guess made, and whether it succeeded. Before live signaling begins, the next generation reviews those historical records to see whether ancestral habits carry forward.
 
 ---
 
-## 3. Experimental Conditions
+## Guided Experiments
 
-| # | Condition ID | Scientific Role | Mechanism |
-|---|---|---|---|
-| 1 | `no_archive` | De novo negative baseline | Complete learned-state reset; zero archive exposure. |
-| 2 | `authentic_archive` | Primary experimental condition | Complete reset followed by exposure to verbatim interaction records from Generation $g-1$. |
-| 3 | `randomized_archive` | Misleading-information control (matched exposure) | Complete reset followed by exposure to ancestral records whose symbol column is randomly permuted, preserving exact record count, state marginal, symbol marginal, and reward distribution while destroying $I(S; M)$. **Important:** Because positive rewards (`r = 1`) are paired with scrambled symbols, `randomized_archive` acts as a *misleading-information* control that can actively pull Q-values toward inconsistent mappings and reduce early accuracy below `no_archive`; it is **not** a neutral baseline. |
-| 4 | `unrelated_archive` | Specificity / convention control | Complete reset followed by exposure to authentic records produced by an independent population trained under a separate derived seed. Because the archive encodes a coherent but *different* emergent convention, comparing `authentic_archive` against `unrelated_archive` separates general learning-speedup effects from true convention inheritance (compatibility & low semantic drift with the parent population). |
-| 5 | `partial_deletion` | Degradation perturbation | Deterministic erasure of `archiveDeletionFraction` of authentic ancestral records prior to exposure. Under `archiveExposureMode = 'fixed_updates'` (default), the fixed update budget replays surviving records so partial deletion is largely masked until severe erasure ($\gtrsim 95\%$); switch to `archiveExposureMode = 'single_pass'` to cap updates at $\min(\text{archiveExposureSteps}, \text{retained records})$ with zero replay (`archiveReplayFactor = 1.0`). |
-| 6 | `direct_state_transfer` | Positive control | Bypasses reset and archive mediation by deep-copying ancestral Q-tables directly into the new generation. |
+PALIMPSEST includes built-in scenarios so you can observe baseline behavior before designing custom runs:
 
-### Control Interpretation & Recommended Future Controls
+* **Positive Control — Known Working Communication:** A fixed, pre-mapped signaling policy demonstrating intact coordination (and collapse to random guessing when the channel is scrambled) before testing learning from scratch.
+* **Experiment 01 — First Contact:** An untrained Sender and Receiver learning a shared code from scratch against a random-guessing baseline.
+* **Experiment 02 — Radio Silence:** A communication-ablation check that scrambles symbols mid-evaluation to verify that agents actually rely on the signal rather than hidden shortcuts.
+* **Experiment 03 — Ancestral Memory:** Compares agents learning with no history, agents reading authentic logs from their predecessors, and agents receiving copied memory tables directly.
+* **Experiment 04 — Shattered Archives:** Tests how well conventions survive when historical archives are partially deleted or scrambled.
+* **Experiment 05 — Custom Laboratory:** Full control over population sizes, symbol counts, archive capacities, live sandbox interventions, and multi-trial experiment suites.
+* **Scientific Self-Tests:** Live in-browser integrity checks verifying determinism, isolation rules, ablation collapse, and background worker execution.
 
-- **`randomized_archive` vs. `no_archive`:** Treat `randomized_archive` as a matched-exposure *misleading-information* control (not a neutral zero-information control); negative early-training contrasts relative to `no_archive` reflect interference from contradictory reinforced tuples.
-- **`partial_deletion` & `archiveExposureMode`:** Always report `archiveExposureMode`, `uniqueArchiveRecordsExposed`, and `archiveReplayFactor` alongside `archiveRecordCount` (retained records). Under `fixed_updates`, deletion primarily increases replay factor rather than reducing Q-updates; `single_pass` isolates record-count reduction directly.
-- **`unrelated_archive`:** Separates generic warm-start speedup (coherence of any well-formed signaling archive) from lineage-specific convention inheritance (compatibility with and similarity to the actual ancestral population).
-- **Recommended future control (not implemented):** A *compute-matched extra-practice control* (giving `no_archive` descendants additional live interaction steps equal to `archiveExposureSteps`) would isolate offline historical-record exposure from extra total Q-updates without introducing misleading tuples.
+---
+
+## Experimental Conditions
+
+| Condition | Role | What Happens at Generational Turnover |
+| :--- | :--- | :--- |
+| `no_archive` | **Baseline** | Agents start completely fresh with zero historical records. |
+| `authentic_archive` | **Primary Test** | Fresh agents study verbatim interaction logs from the immediately preceding generation. |
+| `randomized_archive` | **Misleading Control** | Fresh agents study logs where symbols have been shuffled. Because successful rewards remain attached to scrambled symbols, this actively misleads learners rather than acting as a neutral baseline. |
+| `unrelated_archive` | **Specificity Control** | Fresh agents study authentic logs from a separate, independently trained lineage—separating generic warm-start speedups from true inheritance of a specific convention. |
+| `partial_deletion` | **Degradation Test** | A configurable fraction of historical logs is erased before exposure (run either with a fixed replay budget or a single pass with zero replay). |
+| `direct_state_transfer` | **Positive Control** | Skips archive reading and copies the previous generation's learned lookup tables directly into the new agents. |
 
 ### Sandbox vs. Locked Experiments
 
-- **SANDBOX** mode allows interactive stepping, playback, live parameter changes, and logged interventions (delete 25% of archive, scramble archive, force turnover).
-- **LOCKED EXPERIMENT** mode disables mid-run parameter mutation and sandbox interventions, supports multi-trial randomized suites across selected conditions, computes deterministic paired/unpaired contrasts with 95% percentile bootstrap CIs (2,000 resamples), and offers **paired seeds** (each trial $t$ derives an identical Generation-0 founder and identical live environmental state sequences across conditions so divergence begins strictly at generational transmission).
+* **Sandbox Mode:** Designed for exploration. Step through individual interactions, inspect agent lookup tables, tweak parameters on the fly, delete or scramble archives mid-run, and force generational turnover. All interventions are recorded.
+* **Locked Experiment Mode:** Designed for reproducible comparisons. Locks parameters during execution, runs multi-trial suites across conditions using paired random seeds (so conditions share identical founding populations and state sequences), and computes statistical effect sizes and bootstrap confidence intervals.
 
 ---
 
-## 4. Metric Definitions & Limitations
+## What PALIMPSEST Measures
 
-1. **Communication Accuracy**
-   $$\text{Acc} = \frac{1}{N} \sum_{t=1}^{N} \mathbb{I}(\hat{s}_t = s_t)$$
-   Measured during frozen evaluation ($\varepsilon = 0$, no updates).
-   *Limitation*: High accuracy indicates functional coordination within a generation, not whether ancestral conventions were preserved or re-invented.
-
-2. **Chance Baseline**
-   $$\text{Acc}_{\text{chance}} = \frac{1}{|S|}$$
-   Exact expected accuracy under uniform target-state sampling without channel information.
-   *Limitation*: Individual finite-sample evaluations exhibit binomial sampling variance $\text{Var} = \frac{p(1-p)}{N}$.
-
-3. **Learning Efficiency**
-   - **Normalized AUC**: $\text{AUC} = \frac{1}{T}\sum_{t=1}^{T} r_t \in [0, 1]$ across training steps.
-   - **Early-Phase Accuracy**: Mean reward over the first 20% of training steps (sensitive to archive head-start or interference).
-   - **Steps to Criterion**: First training step where rolling-window (50-step) accuracy reaches $\theta = \frac{1}{|S|} + 0.7(1 - \frac{1}{|S|})$ (`null` if unreached).
-   *Limitation*: Sensitive to exploration rate $\varepsilon$ and window size; early accuracy can be depressed even if asymptotic accuracy is high.
-
-4. **Symbol-Meaning Distributions & Mutual Information**
-   Empirical joint $P(s, m)$, conditional production $P(m \mid s)$, comprehension $P(\hat{s} \mid m)$, Shannon entropies $H(S), H(M)$, and plug-in mutual information:
-   $$I(S; M) = \sum_{s, m} P(s, m) \log_2 \frac{P(s, m)}{P(s)P(m)}, \qquad \text{NMI} = \frac{I(S; M)}{\log_2 \min(|S|, |M|)}$$
-   *Limitation*: Plug-in MI has positive finite-sample bias (mitigated by large frozen evaluation $N$) and is invariant to arbitrary symbol relabeling.
-
-5. **Cross-Population Compatibility**
-   $$\text{Compat}(g, g') = \frac{1}{2}\big[\text{Acc}(S_g \to R_{g'}) + \text{Acc}(S_{g'} \to R_g)\big]$$
-   Measured against both immediate parent ($g-1$) and founding population ($0$) under frozen policies.
-   *Limitation*: Combines sender production and receiver decoding shifts; asymmetric drift requires inspecting $P(m \mid s)$ and $P(\hat{s} \mid m)$ separately.
-
-6. **Ancestral Convention Similarity & Semantic Drift**
-   Using base-2 Jensen-Shannon Divergence $\text{JSD}_2 \in [0, 1]$ without permuting symbol identities, evaluated strictly over states $S_{\text{both}}$ observed in **both** distributions (`statesCompared`):
-   $$\text{Drift}(g, g_{\text{ref}}) = \frac{1}{|S_{\text{both}}|} \sum_{s \in S_{\text{both}}} \text{JSD}_2\big(P_g(\cdot \mid s) \,\|\, P_{g_{\text{ref}}}(\cdot \mid s)\big), \qquad \text{Sim}(g, g_{\text{ref}}) = 1 - \text{Drift}(g, g_{\text{ref}})$$
-   If `statesCompared === 0`, drift, similarity, and argmax agreement return `null` rather than averaging uniform fallback rows; unobserved states receive modal symbol sentinel `-1`.
-   Also reports **Argmax Convention Agreement** (fraction of comparable states sharing the same modal symbol).
-   *Limitation*: Because discrete symbols are arbitrary, two populations with distinct optimal bijections score high drift ($\approx 1$) and low compatibility despite both achieving optimal internal communication.
-
-7. **Communication Ablation Results**
-   Frozen evaluation repeated on identical target-state sequences with the delivered channel symbol replaced by a uniform random symbol, reporting `ablatedAccuracy` and `ablationDelta = evalAccuracy - ablatedAccuracy`.
-   *Limitation*: Confirms absence of unintended leakage during evaluation; does not independently verify archive-phase bugs, which are tested via dedicated unit tests.
-
-8. **Convergence Flag & Paired/Unpaired Condition Contrasts**
-   - **Convergence (`converged`, `convergedFraction`)**: A generation/trial is flagged converged when frozen evaluation accuracy meets $\text{chance} + 0.7 \cdot (\min(1, |M|/|S|) - \text{chance})$. Suite results surface an under-trained regime banner if any condition falls below `80%` trial convergence.
-   - **Condition Contrasts (`computePairedContrasts`)**: Compares each non-reference condition against the reference condition (`no_archive` by default) across `postGenEarlyAccuracy`, `postGenLearningAUC`, `finalEvalAccuracy`, and `postGenCompatibilityPrev`, reporting $n$, mean difference, SD, SE, Cohen's $d_z$ (paired) or pooled-SD Cohen's $d$ (unpaired), and deterministic 95% percentile bootstrap CIs (2,000 resamples derived from `suiteConfig.baseSeed`).
-   *Limitation*: Small trial counts (e.g., $n = 2\text{--}3$) produce coarse bootstrap intervals; increase `trialsPerCondition` before drawing inferential conclusions.
+* **Communication Accuracy:** How often Receivers correctly identify the world state during frozen evaluation (with random exploration turned off), compared against random chance.
+* **Learning Efficiency:** How quickly agents coordinate early in training, their average performance across the run, and how many steps they take to reach a target accuracy threshold.
+* **Mutual Information:** How reliably transmitted symbols correspond to specific world states rather than random noise.
+* **Cross-Population Compatibility:** Whether Senders from one generation can still be understood by Receivers from an earlier or later generation.
+* **Semantic Drift & Convention Similarity:** How much a population's symbol-to-meaning habits shift across generations compared to its immediate parents and original founders.
+* **Communication Ablation:** Repeats evaluation on identical state sequences while replacing transmitted symbols with random noise—confirming that coordination collapses to chance when the communication channel is severed.
 
 ---
 
-## 5. Known Limitations
+## Architecture & Guarantees
 
-PALIMPSEST is intentionally scoped as a lightweight, transparent signaling laboratory. Researchers interpreting outputs should account for the following structural limitations:
-
-- **Plug-in MI finite-sample bias (uncorrected):** Mutual information $I(S; M)$ and NMI use direct plug-in empirical probabilities without Miller–Madow or jackknife bias correction, which slightly overestimates true MI on small evaluation budgets.
-- **Fixed exploration rate (no annealing):** During live training, agents use a constant $\varepsilon$-greedy exploration probability (`explorationRate`) with no decay schedule, which caps training-phase accuracy below 1.0 even after optimal Q-values emerge (frozen evaluation sets $\varepsilon = 0$).
-- **Tabular bandit learner semantics:** Because agents are single-step tabular contextual bandits ($Q(x, a) \leftarrow Q(x, a) + \alpha (r - Q(x, a))$), archive-mediated inheritance largely operates as offline replayed Q-updates over recorded `(state, symbol, action, reward)` tuples rather than deep representation learning, compositional syntax, or grammar induction.
-- **Hard regimes require larger training budgets:** Larger state/symbol spaces (e.g., $|S| \ge 7$ with $< 3{,}000$ training steps per generation), strongly optimistic initialization ($Q_0 \ge 0.95$), high learning rates ($\alpha \ge 0.8$), or tiny archives ($< 20$ records) frequently under-converge. Non-blocking advisories from `diagnoseConfig()` and the suite under-trained banner (`convergedFraction < 0.8`) flag these regimes explicitly.
-
----
-
-## 6. Reproducibility Protocol
-
-- **PRNG**: Deterministic Mulberry32 PRNG (`src/engine/prng.ts`) with FNV-1a + SplitMix32 child stream derivation (`env_train`, `agent_train`, `archive_prep`, `archive_expose`, `eval_env`, `eval_agent`, `eval_ablate_ch`, `unrelated_population`, `contrast_bootstrap`). `Math.random()` is never used in `src/engine/`.
-- **Exports (Schema `2.0.0`)**:
-  - **JSON Export** contains `schemaVersion`, `softwareVersion`, `exportedAtIso`, run-time `executionEnvironment`, `mode`, `seed`, `agentArchitecture`, full `config`, `interventionHistory`, `generations`, `genealogy`, `finalAgents`, `rawObservations`, `rawObservationsTruncated`, `rawObservationsDropped`, and `suiteResult` (including `contrasts`).
-  - **CSV Export** is self-describing (includes full learning/archive/suite parameters, `archive_exposure_mode`, `states_compared_prev/founder`, `unique_archive_records_exposed`, `archive_replay_factor`, and `converged`) with RFC-4180 escaping. Multi-trial suites also provide a dedicated **Contrasts CSV** export.
-- **Replay Verification**: Both the UI (`Verify Replay`) and `tests/deterministicReplay.test.ts` verify bit-for-bit identical replay from the same configuration and seed within the documented ECMAScript/IEEE-754 execution environment.
+* **Headless Simulation Engine (`src/engine/`):** Completely decoupled from browser graphics, frame rate, and `Math.random()`. Strict configuration validation rejects invalid parameters instead of silently clamping them.
+* **Strict Information Isolation:** Receivers have no access to the Sender's private world state or the ground-truth observer. During archive review, agents only see recorded symbols, guesses, and rewards—never hidden answers from failed past attempts.
+* **One-Way Observational Subsystem (`src/engine/observer.ts`):** Tracks ground-truth metrics, lineage trees, and sandbox interventions as a read-only tap that agents cannot inspect.
+* **Deterministic Reproducibility:** Uses a seeded random number generator split into isolated sub-streams for environment sampling, agent choices, archive perturbations, and evaluation—allowing bit-for-bit identical replay from the same seed and configuration.
+* **Web Worker Execution & Read-Only 3D Viewport:** Runs simulations in a background Web Worker (with automatic main-thread failover) while the Three.js isometric view and 2D charts render immutable state snapshots.
+* **Security Hardening & Portable Exports:** Enforces build-time Content Security Policy headers, auto-escaping HTML templates, and schema validation for saved browser runs, alongside self-describing JSON and CSV data exports.
 
 ---
 
-## 7. Development, Testing & Build
+## Known Boundaries
+
+PALIMPSEST is intentionally scoped as a transparent, lightweight instrument rather than a simulation of modern large language models:
+
+* **Simplified Learners:** Agents use basic tabular reinforcement learning on single-step signaling games rather than neural networks, compositional grammar, or deep representation learning.
+* **Constant Exploration:** Agents maintain a fixed exploration rate throughout live training rather than tapering exploration down over time (exploration is disabled only during frozen evaluation).
+* **Extra Update Budget:** Reading an archive gives descendant agents extra learning updates before live interaction begins; a compute-matched extra-practice control is a planned future addition.
+* **Finite-Sample Estimation:** Information-theoretic scores use direct empirical probabilities without small-sample bias corrections, and large state spaces require higher training step budgets to converge reliably.
+
+---
+
+## Development & Verification
 
 ```bash
-# Install dependencies
-npm install
-
-# Type-check strict TypeScript (noUncheckedIndexedAccess enabled)
+# Type-check strict TypeScript
 npm run typecheck
 
-# Run automated unit, security & integration tests (Vitest — 14 files, 75 tests)
+# Run automated unit, security & integration tests
 npm test
 
-# Run tests with V8 coverage report (src/engine: 95.99% statements)
+# Run tests with code coverage report
 npm run test:coverage
 
-# Start local development server
-npm run dev
-
-# Build static production bundle (output in dist/, with build-time CSP meta tag)
-npm run build
-
-# Run full automated browser E2E regression suite (44 tests + 15 visual captures)
-# Requires the production preview server running on http://127.0.0.1:4173/
+# Run automated browser E2E regression suite (requires `npm run preview` running on port 4173)
 npm run test:e2e
 ```
 
-### Verification & Documentation Artifacts
+### Repository Documentation
 
-- [`HELP.md`](HELP.md) — Plain-language user guide (mirrored inside the in-app Help workspace).
-- [`CHANGELOG.md`](CHANGELOG.md) — Version history and export schema migration notes.
-- [`AUDIT.md`](AUDIT.md) — Comprehensive functional audit, 42-control interaction inventory, and defect repair log.
-- [`ADVERSARIAL_AUDIT.md`](ADVERSARIAL_AUDIT.md) — Adversarial security, scientific-integrity, and state-machine audit (`ADV-01..ADV-15`).
-- [`USER_ACCEPTANCE_TESTS.md`](USER_ACCEPTANCE_TESTS.md) — Persona-based acceptance verification (First-Time Visitor, Researcher, Scientific Skeptic).
-- [`TEST_REPORT.md`](TEST_REPORT.md) — Full automated unit, coverage, 12-check browser self-test, and 44-test E2E report.
-- `verification_evidence/` — Captured browser screenshots, machine-readable `e2e_report.json`, and verified JSON/CSV downloads.
+* [`HELP.md`](HELP.md) — Plain-language user guide (mirrored inside the app's Help workspace).
+* [`CHANGELOG.md`](CHANGELOG.md) — Release history and export schema notes.
+* [`AUDIT.md`](AUDIT.md) — Functional audit and UI control inventory.
+* [`ADVERSARIAL_AUDIT.md`](ADVERSARIAL_AUDIT.md) — Security, scientific-integrity, and state-machine audit log.
+* [`USER_ACCEPTANCE_TESTS.md`](USER_ACCEPTANCE_TESTS.md) — Persona-based acceptance verification.
+* [`TEST_REPORT.md`](TEST_REPORT.md) — Automated unit, coverage, in-browser self-test, and E2E test report.
+* `verification_evidence/` — Captured browser screenshots, machine-readable E2E results, and sample JSON/CSV exports.
 
-### Project Layout
-
-```text
-palimpsest/
-├── index.html                  # Accessible desktop scientific studio shell
-├── vite.config.ts              # Vite build config + build-time CSP plugin
-├── vitest.config.ts            # Vitest & V8 coverage configuration
-├── HELP.md                     # Standalone plain-language user documentation
-├── CHANGELOG.md                # Release notes & schema version history
-├── AUDIT.md                    # Complete functional audit & control inventory
-├── ADVERSARIAL_AUDIT.md        # Adversarial security & correctness audit
-├── USER_ACCEPTANCE_TESTS.md    # Persona acceptance verification report
-├── TEST_REPORT.md              # Automated, coverage & browser E2E test report
-├── src/
-│   ├── engine/                 # Headless deterministic simulation engine (no DOM/WebGL)
-│   │   ├── types.ts            # Schemas, lifecycle states, conditions, export interfaces
-│   │   ├── prng.ts             # Seeded Mulberry32 PRNG & FNV-1a sub-stream derivation
-│   │   ├── agents.ts           # Strictly isolated SenderAgent & ReceiverAgent
-│   │   ├── archives.ts         # All 6 condition archive transformations & exposure modes
-│   │   ├── metrics.ts          # Accuracy, MI/NMI, JSD drift, compatibility, AUC, contrasts
-│   │   ├── observer.ts         # Separate ground-truth observational subsystem & exporters
-│   │   ├── simulation.ts       # Core engine, strict validation, advisories, suite runner
-│   │   └── selfTests.ts        # 11 shared engine verification routines
-│   ├── worker/                 # Frame-rate-independent Web Worker, runtime & auto-fallback
-│   ├── viz/                    # Read-only Three.js isometric laboratory viewport & palette
-│   ├── ui/                     # Presets, charts, genealogy, contextual inspectors,
-│   │                           # safeHtml templating, ResultsStore/resultsView, Help content
-│   ├── styles/lab.css          # Contemporary dark studio stylesheet
-│   └── main.ts                 # Lifecycle-managed studio application controller
-└── tests/
-    ├── *.test.ts               # Vitest unit, scientific, security & integration specs (14 files)
-    └── e2e/run_e2e.py          # Automated Playwright E2E regression suite (E2E-01..E2E-44)
-```
+---
 
 ## License
 
-Licensed under the **Apache License, Version 2.0**. See [`LICENSE`](LICENSE) for the full license text.
+Licensed under the **Apache License, Version 2.0**. See [`LICENSE`](LICENSE) for details.
