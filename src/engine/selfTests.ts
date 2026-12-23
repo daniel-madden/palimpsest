@@ -403,7 +403,7 @@ export function runSingleSelfTest(id: string): SelfTestResult {
         return {
           ...def,
           status: ok ? 'pass' : 'fail',
-          observed: `Normal frozen accuracy = ${((g0?.evalAccuracy ?? 0) * 100).toFixed(1)}% vs. ablated accuracy = ${((g0?.ablatedAccuracy ?? 0) * 100).toFixed(1)}% (delta = ${((g0?.ablationDelta ?? 0) * 100).toFixed(1)}%).`,
+          observed: `Normal frozen accuracy = ${((g0?.evalAccuracy ?? 0) * 100).toFixed(1)}% vs. ablated accuracy = ${((g0?.ablatedAccuracy ?? 0) * 100).toFixed(1)}% (delta = ${((g0?.ablationDelta ?? 0) * 100).toFixed(1)} percentage points).`,
           durationMs: Math.round((nowMs() - t0) * 10) / 10,
         };
       }

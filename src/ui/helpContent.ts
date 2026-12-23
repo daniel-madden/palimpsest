@@ -17,10 +17,12 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     title: 'Getting Started',
     html: `
       <p><strong>PALIMPSEST</strong> is a browser-based scientific laboratory for studying how artificial agents learn to communicate, form shared meanings, and respond to interaction records left behind by earlier populations.</p>
+      <p>Each simulated participant is an agent. A sender sees a situation (target state) and chooses a message (symbol). The receiver interprets that message and guesses the situation. Reward estimates in a lookup table (Q-table) guide learned decisions.</p>
       <h4>What it investigates</h4>
       <p>Can newly initialized agents—whose internal memories have been completely wiped—develop different communication conventions, learning speeds, or cross-generational compatibility after observing records left by ancestors? PALIMPSEST does not assume the answer is yes; experiments can produce positive, negative, or inconclusive results.</p>
       <h4>Running the introductory demo</h4>
       <p>From <strong>Home</strong>, click <strong>Run the introductory demo</strong>. It opens <em>Experiment 01: First Contact</em> with a ready-to-run configuration, explains what senders and receivers do, starts the live simulation, and summarizes the measured accuracy against the chance baseline once finished.</p>
+      <p>Step advances one round. Finish completes the remaining work. Speed changes the timing only. Restart discards progress and uses the applied settings. Open Configure &amp; restart to review pending changes before replacing a run.</p>
       <h4>Navigating the workspace</h4>
       <ul>
         <li><strong>Left panel (Library):</strong> Switch between Home, Experiments, Results, Help, Guided Experiments, and Scientific Self-Tests. Collapse it to an icon rail or drag its edge to resize.</li>
@@ -35,7 +37,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     title: 'Understanding the Simulation',
     html: `
       <h4>Agents, Senders, and Receivers</h4>
-      <p>Each population consists of simple <strong>Sender</strong> agents and <strong>Receiver</strong> agents. On every interaction, the environment picks a target state (represented by geometric shapes on the left side of the 3D stage). A sender observes only that state and transmits a discrete symbol across the channel. A receiver observes <em>only</em> the transmitted symbol—never the target state—and guesses which state the sender saw.</p>
+      <p>Each population consists of simple <strong>Sender</strong> agents and <strong>Receiver</strong> agents. On every interaction, the environment picks a target state (represented by geometric shapes on the left side of the 3D stage). A sender observes only that state and transmits a discrete symbol across the channel. A receiver observes <em>only</em> the delivered symbol—never the target state—and guesses which state the sender saw.</p>
       <h4>What symbols represent</h4>
       <p>Symbols (<code>α, β, γ, δ…</code>) have no built-in meaning. Any association between a state and a symbol must emerge purely through repeated interaction and feedback.</p>
       <h4>How learning works here</h4>
@@ -59,7 +61,7 @@ Q_R(m, ŝ) ← Q_R(m, ŝ) + α · (r − Q_R(m, ŝ))</code></pre>
       <ul>
         <li><strong>1. No Inherited Archive (Negative Baseline):</strong> Complete memory reset; descendants learn from scratch.</li>
         <li><strong>2. Authentic Ancestral Archive:</strong> Complete memory reset followed by learning from verbatim interaction records produced by the preceding generation.</li>
-        <li><strong>3. Randomized Archive (Misleading-Information Control):</strong> Ancestral symbols are shuffled across records so exposure count and reward marginals stay matched while signal-meaning structure is destroyed. Because positive rewards remain paired with scrambled symbols, this is a <em>misleading-information control</em> (it can reduce early accuracy below de novo), not a neutral baseline.</li>
+        <li><strong>3. Randomized Archive (Misleading-Information Control):</strong> Ancestral symbols are shuffled across records so exposure count and reward marginals stay matched while associations are disrupted (some may remain by chance). Because positive rewards remain paired with scrambled symbols, this is a <em>misleading-information control</em> (it can reduce early accuracy below de novo), not a neutral baseline.</li>
         <li><strong>4. Unrelated Population Archive (Specificity Control):</strong> Verbatim records from an independent population trained on a separate random seed. Separates generic learning speedup from true convention inheritance (compatibility with the parent population).</li>
         <li><strong>5. Partial Archive Deletion:</strong> Deterministically removes a configured fraction of ancestral records prior to exposure. Under <code>fixed_updates</code> (default), surviving records are replayed to fill the exposure budget, masking deletion until extreme erasure; switch to <code>single_pass</code> mode to cap updates at retained record count with no replay.</li>
         <li><strong>6. Direct Learned-State Transfer (Positive Control):</strong> Copies ancestral Q-tables directly without resetting, contrasting direct weight inheritance with archive-mediated learning.</li>
@@ -67,8 +69,11 @@ Q_R(m, ŝ) ← Q_R(m, ŝ) + α · (r − Q_R(m, ŝ))</code></pre>
       <p class="muted-note"><strong>Recommended future control (not implemented):</strong> A <em>compute-matched extra-practice control</em> giving de novo agents extra live training steps equal to the archive exposure budget.</p>
       <h4>Random seeds &amp; paired trials</h4>
       <p>Every random choice uses a deterministic seedable generator. Re-running the same seed and settings reproduces identical numbers. In multi-trial suites with <strong>Paired Seeds</strong> enabled, all compared conditions share the exact same Generation 0 founder and environmental sequence so differences arise strictly from the inheritance condition, and PALIMPSEST reports paired contrasts with deterministic 95% percentile bootstrap confidence intervals.</p>
+      <h4>Reproduction and downloads</h4>
+      <p>Open Results → Reproduce this run to review the applied settings. Verify Replay compares two fresh executions. It cannot reconstruct manual interventions. Keep the original JSON for the seed, protocol, intervention history and recorded observations. Recording stops at 50,000 entries. Reopened local summaries omit raw observations. Metrics CSV contains generation rows, and Contrasts CSV reports differences from the named reference. Empty numeric cells indicate missing estimates.</p>
+      <p>Comparison intervals use 2,000 bootstrap samples of trials or matched pairs. One trial cannot establish uncertainty. An interval containing zero leaves the direction unresolved. Consider the size of the difference as well as the interval.</p>
       <h4>Communication ablation</h4>
-      <p>At the end of every generation, PALIMPSEST automatically re-evaluates the frozen agents while replacing transmitted symbols with uniform random symbols. If accuracy collapses to the chance baseline, this confirms agents were genuinely relying on the channel.</p>
+      <p>At the end of every generation, PALIMPSEST automatically re-evaluates the frozen agents while replacing transmitted symbols with uniform random symbols. If accuracy collapses to the chance baseline, that supports reliance on the channel when intact accuracy was higher.</p>
       <h4>Sandbox vs. Locked Experiments</h4>
       <p><strong>Sandbox</strong> mode lets you explore interactively, pause, and inject logged perturbations (deleting or scrambling archives, forcing early turnover). <strong>Locked Experiment</strong> mode freezes configuration, disables mid-run interventions, and runs repeatable multi-trial comparisons.</p>
     `,
@@ -77,7 +82,7 @@ Q_R(m, ŝ) ← Q_R(m, ŝ) + α · (r − Q_R(m, ŝ))</code></pre>
     id: 'understanding-results',
     title: 'Understanding Results',
     html: `
-      <p>Every metric below is computed by a separate observational subsystem during frozen evaluation (learning disabled, exploration <code>ε = 0</code>).</p>
+      <p>Test accuracy uses frozen decisions with learning disabled and exploration <code>ε = 0</code>. Practice scores include exploration.</p>
       <ul>
         <li><strong>Coordination Accuracy:</strong> Percentage of test interactions where the receiver correctly identifies the target state. High accuracy shows successful internal coordination, not whether an ancestral language was preserved.</li>
         <li><strong>Chance Baseline:</strong> Expected accuracy by pure guessing (<code>1 / number of states</code>, e.g. 25% for 4 states).</li>

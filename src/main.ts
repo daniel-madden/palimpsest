@@ -1,3 +1,7 @@
+import { chartTables, researchNotes } from './ui/research.ts';
+import { fields, keys } from './ui/configuration.ts';
+import { changes, controls } from './ui/controlRegistry.ts';
+import { accuracy, interaction } from './ui/interpretation.ts';
 /**
  * PALIMPSEST — Desktop Scientific Studio Application Controller
  *
@@ -34,16 +38,11 @@ import {
 } from './engine/selfTests.ts';
 import { diagnoseConfig, validateConfig } from './engine/simulation.ts';
 import {
-  ALL_CONDITIONS,
   CONDITION_DESCRIPTIONS,
-  CONDITION_LABELS,
   CONDITION_SHORT_LABELS,
   SOFTWARE_VERSION,
-  type AgentArchitecture,
-  type ArchiveExposureMode,
   type ConfigAdvisory,
   type ExperimentalCondition,
-  type ExperimentMode,
   type ExperimentSuiteResult,
   type SignalVisualEvent,
   type SimulationConfig,
@@ -138,6 +137,14 @@ let isSuiteRunning = false;
 let suiteProgressText = '';
 let isDemoActive = false;
 let isSelfTestsRunning = false;
+let pending: SimulationConfig | null = null;
+let advancedOpen: boolean | undefined;
+let trialCount: number | undefined;
+let pairedSeedsEnabled = true;
+function confirmRestart() {
+  return !currentSnapshot?.globalStep || currentSnapshot.isComplete ||
+    window.confirm('Restart from round zero? This discards progress in the current run.');
+}
 let configValidationErrors: Record<string, string> = {};
 let configHasPendingEdits = false;
 let activityFeedOpen = false;
@@ -362,6 +369,7 @@ function renderActivityFeed(): void {
   els.activityLatestPreview.textContent = latest ? latest.text : 'No activity yet';
 
   if (!activityFeedOpen) return;
+  const focusedRound = document.activeElement?.closest<HTMLElement>('[data-activity-id]')?.dataset.activityId;
 
   setSafeHtml(
     els.activityFeedList,
@@ -369,7 +377,7 @@ function renderActivityFeed(): void {
       item.interaction
         ? html`
             <li class="activity-feed-item clickable" data-activity-id="${item.id}">
-              <span>${item.text}</span>
+              <button type="button" class="activity-round">${interaction(item.interaction)}</button>
               <span class="mono muted-note">${item.timestamp}</span>
             </li>
           `
@@ -382,6 +390,10 @@ function renderActivityFeed(): void {
     )}`,
   );
 
+  if (focusedRound) {
+    const same = els.activityFeedList.querySelector<HTMLButtonElement>(`[data-activity-id="${focusedRound}"] button`);
+    (same ?? els.btnToggleActivity).focus({ preventScroll: true });
+  }
   els.activityFeedList
     .querySelectorAll<HTMLLIElement>('.activity-feed-item.clickable')
     .forEach((li) => {
@@ -590,6 +602,7 @@ function initializeExperimentConfig(config: SimulationConfig, resetLogs = true):
 
   clearErrorBanner();
   reopenedSavedEntry = null;
+  pending = null;
   activeConfig = { ...validation.sanitized };
   configHasPendingEdits = false;
   currentSuiteResult = null;
@@ -632,6 +645,9 @@ function openExperiment(
   reopenedSavedEntry = null;
 
   if (switching || !options.keepExistingIfSame || options.autoStartDemo) {
+    advancedOpen = undefined;
+    trialCount = undefined;
+    pairedSeedsEnabled = true;
     const cfg = options.customConfig ? { ...options.customConfig } : { ...preset.config };
     els.transportSpeed.value = preset.defaultSpeed;
     initializeExperimentConfig(cfg, true);
@@ -654,6 +670,7 @@ function setExperimentSubtab(tab: ExperimentSubtab): void {
     const active = btn.dataset.subtab === tab;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-selected', String(active));
+    btn.tabIndex = active ? 0 : -1;
   });
 
   els.subpanelSimulation.hidden = tab !== 'simulation';
@@ -744,6 +761,14 @@ function renderSavedBanner(): void {
 // ==========================================================================
 
 function renderPresetCard(preset: ExperimentPreset): SafeHtml {
+  const comparison = {
+    first_contact: 'Compare with random guessing. One seed cannot establish reliable learning.',
+    demo_working_comm: 'Compare with scrambled delivery. The strategy is supplied in advance.',
+    radio_silence: 'Compare intact and randomized delivery. A drop alone cannot establish inheritance.',
+    ancestral_memory: 'Compare with no records. Copying learned tables is a separate positive control.',
+    shattered_archives: 'Compare intact and scrambled records. Fewer surviving examples can change exposure.',
+    custom_lab: 'Start with no records as a baseline. Change one factor and repeat across seeds.',
+  }[preset.id];
   const isControl = preset.id === 'demo_working_comm';
   return html`
     <article class="preset-card" data-preset-card="${preset.id}">
@@ -754,6 +779,9 @@ function renderPresetCard(preset: ExperimentPreset): SafeHtml {
       <h3 class="preset-title">${preset.title}</h3>
       <p class="preset-question">${preset.researchQuestion}</p>
       <p class="preset-summary">${preset.summary}</p>
+      <details class="experiment-guide"><summary>What to expect and compare</summary>
+        <p>${preset.expectedObservations}</p><p>${comparison}</p>
+      </details>
       <div class="preset-footer">
         <span class="muted-note">${preset.config.numSenders}S·${preset.config.numReceivers}R · ${safeLabel(CONDITION_SHORT_LABELS, preset.config.condition, 'Unknown')}</span>
         <button type="button" class="btn-secondary btn-sm" data-launch-preset="${preset.id}">
@@ -884,7 +912,7 @@ function renderDemoBanner(): void {
     if (bodyEl) {
       setSafeHtml(
         bodyEl,
-        html`Recent accuracy: <strong>${recentStr}</strong> vs. random chance (${chancePct}%). ${isFixed ? 'Predefined mapping demonstrates working signaling.' : 'Watch agents update their Q-tables after matches (+1) and misses (0).'} Pause with Space or click Finish to jump to evaluation.`,
+        html`Practice accuracy: <strong>${recentStr}</strong> vs. random chance (${chancePct}%). ${recent ? accuracy(recent.rollingAccuracy, 1 / snap!.config.numStates, recent.step) : ''}. ${isFixed ? 'Predefined mapping demonstrates working signaling.' : 'Watch agents update their Q-tables after matches (+1) and misses (0).'} Pause with Space or click Finish to jump to evaluation.`,
       );
     }
     return;
@@ -913,7 +941,7 @@ function renderDemoBanner(): void {
       html`
         <div class="demo-banner-text">
           <span class="demo-banner-title">${isFixed ? 'Positive Control' : 'Introductory Demo'} · Interaction ${snap!.globalStep} / ${computeTotalPlannedSteps(snap!.config)}</span>
-          <span class="demo-banner-body">Recent accuracy: <strong>${recentStr}</strong> vs. random chance (${chancePct}%). ${isFixed ? 'Predefined mapping demonstrates working signaling.' : 'Watch agents update their Q-tables after matches (+1) and misses (0).'} Pause with Space or click Finish to jump to evaluation.</span>
+          <span class="demo-banner-body">Practice accuracy: <strong>${recentStr}</strong> vs. random chance (${chancePct}%). ${recent ? accuracy(recent.rollingAccuracy, 1 / snap!.config.numStates, recent.step) : ''}. ${isFixed ? 'Predefined mapping demonstrates working signaling.' : 'Watch agents update their Q-tables after matches (+1) and misses (0).'} Pause with Space or click Finish to jump to evaluation.</span>
         </div>
         <div class="demo-banner-actions">
           <button type="button" class="btn-ghost btn-sm" id="btn-demo-exit">Exit demo</button>
@@ -976,22 +1004,22 @@ function renderExperimentResultsSubtab(): void {
     els.expResultsSummary,
     html`
       <div class="metric-tile">
-        <div class="metric-tile-label">Frozen evaluation accuracy</div>
+        <div class="metric-tile-label">Final test · Frozen evaluation accuracy</div>
         <div class="metric-tile-value">${latest ? formatPct(latest.evalAccuracy) : 'Not yet available'}</div>
-        <div class="metric-tile-sub">${latest ? `Gen ${latest.generation} · N = ${latest.evalSampleCount} (ε = 0)` : 'Completes at end of generation'}</div>
+        <div class="metric-tile-sub">${latest ? `${accuracy(latest.evalAccuracy, latest.chanceBaseline, latest.evalSampleCount)} · Gen ${latest.generation} · N = ${latest.evalSampleCount} (ε = 0)` : 'Completes at end of generation'}</div>
       </div>
       <div class="metric-tile">
-        <div class="metric-tile-label">Ablated channel accuracy</div>
+        <div class="metric-tile-label">Ablated channel accuracy (random delivery)</div>
         <div class="metric-tile-value">${latest ? formatPct(latest.ablatedAccuracy) : '—'}</div>
         <div class="metric-tile-sub">Theoretical chance: ${chancePct}%</div>
       </div>
       <div class="metric-tile">
-        <div class="metric-tile-label">Mutual information (NMI)</div>
+        <div class="metric-tile-label">Target–message association (NMI)</div>
         <div class="metric-tile-value">${latest ? formatNum(latest.normalizedMutualInformation, 2) : '—'}</div>
         <div class="metric-tile-sub">${latest ? `I(S;M) = ${latest.mutualInformationBits.toFixed(2)} bits` : 'Empirical frozen eval'}</div>
       </div>
       <div class="metric-tile">
-        <div class="metric-tile-label">Training efficiency (AUC)</div>
+        <div class="metric-tile-label">Average practice reward (AUC)</div>
         <div class="metric-tile-value">${latest ? formatNum(latest.learningEfficiencyAUC, 2) : '—'}</div>
         <div class="metric-tile-sub">${latest ? `Early 20%: ${formatPct(latest.earlyTrainingAccuracy)}` : 'Training phase metric'}</div>
       </div>
@@ -1031,7 +1059,7 @@ function renderExperimentResultsSubtab(): void {
           </div>
         </div>
         <p class="muted-note" style="margin-top:8px;">
-          Ablation delta: <strong class="mono">${(latest.ablationDelta * 100).toFixed(1)}%</strong>.
+          Ablation delta: <strong class="mono">${(latest.ablationDelta * 100).toFixed(1)} percentage points</strong>.
           Both evaluations test identical frozen agents on identical target-state sequences; only delivered symbols are randomized under ablation.
         </p>
       `,
@@ -1040,6 +1068,16 @@ function renderExperimentResultsSubtab(): void {
     els.expAblationCallout.hidden = true;
   }
 
+  const openSections = Array.from(document.querySelectorAll<HTMLDetailsElement>(
+    '#subpanel-results details[open]'), d => d.id || d.parentElement?.id).filter(Boolean);
+  const notes = document.getElementById('research-notes')!;
+  setSafeHtml(notes, researchNotes(snap, reopenedSavedEntry ? reopenedSavedEntry.executionEnvironment ?? 'Unknown environment' : worker.getInfo().mode, !!reopenedSavedEntry, reopenedSavedEntry?.experimentName ?? activePreset.title));
+  chartTables(snap);
+  for (const id of openSections) {
+    const host = document.getElementById(id!);
+    const details = host instanceof HTMLDetailsElement ? host : host?.querySelector('details');
+    if (details) details.open = true;
+  }
   renderLearningCurveChart(els.chartLearning, snap);
   renderGenerationMetricsChart(
     els.chartGenerations,
@@ -1047,7 +1085,7 @@ function renderExperimentResultsSubtab(): void {
     snap.config.numStates,
   );
 
-  const suiteToShow = reopenedSavedEntry?.suiteResult ?? currentSuiteResult;
+  const suiteToShow = reopenedSavedEntry ? reopenedSavedEntry.suiteResult : currentSuiteResult;
   if (suiteToShow && suiteToShow.aggregates.length > 0) {
     els.expSuiteContainer.hidden = false;
     renderSuiteComparisonChart(els.chartSuite, suiteToShow);
@@ -1069,7 +1107,9 @@ function renderExperimentResultsSubtab(): void {
 function buildSuiteTableSafeHtml(suite: ExperimentSuiteResult): SafeHtml {
   const pm = (mean: number | null, sd: number | null, pct = false) => {
     if (mean === null) return '—';
-    const s = sd ?? 0;
+    if (sd === null || suite.suiteConfig.trialsPerCondition < 2)
+      return (pct ? formatPct(mean) : mean.toFixed(3)) + ' (SD unavailable)';
+    const s = sd;
     return pct
       ? `${(mean * 100).toFixed(1)}% ± ${(s * 100).toFixed(1)}%`
       : `${mean.toFixed(3)} ± ${s.toFixed(3)}`;
@@ -1109,6 +1149,7 @@ function buildSuiteTableSafeHtml(suite: ExperimentSuiteResult): SafeHtml {
           ${raw(icon('download', 13))} Contrasts CSV
         </button>
       </div>
+      <p>Each difference subtracts the reference from the listed condition. Accuracy differences use percentage points (pp). ${suite.suiteConfig.pairedSeeds ? 'n counts matched seed pairs. Standardized effects divide by the SD of paired differences.' : 'n is the smaller usable trial count. Standardized effects use the pooled SD.'} An interval spanning zero leaves the direction uncertain. A missing interval is not evidence of equality.</p>
       <table class="data-table" id="exp-contrasts-table">
         <thead>
           <tr>
@@ -1118,14 +1159,14 @@ function buildSuiteTableSafeHtml(suite: ExperimentSuiteResult): SafeHtml {
             <th>Mean Diff</th>
             <th>SD</th>
             <th>SE</th>
-            <th>Cohen’s dz</th>
+            <th>${suite.suiteConfig.pairedSeeds ? 'Cohen’s dz' : 'Cohen’s d'}</th>
             <th>95% Bootstrap CI</th>
           </tr>
         </thead>
         <tbody>
           ${contrasts.map((c) => {
             const ciStr =
-              c.ci95Low !== null && c.ci95High !== null
+              c.n >= 2 && c.ci95Low !== null && c.ci95High !== null
                 ? `[${fmtSigned(c.ci95Low, 3, true)}, ${fmtSigned(c.ci95High, 3, true)}]`
                 : '—';
             return html`
@@ -1148,11 +1189,16 @@ function buildSuiteTableSafeHtml(suite: ExperimentSuiteResult): SafeHtml {
 
   return html`
     ${underTrainedBanner}
+    <details><summary>Comparison settings and trial seeds</summary>
+      <pre>${JSON.stringify({ software: suite.softwareVersion, schema: suite.schemaVersion,
+        protocol: suite.suiteConfig, trials: suite.trials.map(t => [t.condition, t.trialIndex, t.seed]) }, null, 2)}</pre>
+    </details>
+    <p>Each group shows one condition on a 0–1 scale. Compare final accuracy with random delivery and chance. Early accuracy and similarity exclude the founding generation. Trials remain in the analysis even if they did not converge.</p>
     <p class="muted-note" style="margin: 10px 0 8px;">
       Base seed ${suite.suiteConfig.baseSeed} · ${suite.suiteConfig.trialsPerCondition} independent trials/condition ·
       Paired seeds: ${suite.suiteConfig.pairedSeeds ? 'Yes' : 'No'} ·
       Exposure mode: ${suite.suiteConfig.baseConfig.archiveExposureMode} ·
-      Values report Mean ± 1 sample SD across trials.
+      ${suite.suiteConfig.trialsPerCondition < 2 ? 'One trial cannot estimate between-run variation.' : 'Values report Mean ± 1 sample SD across trials.'}
     </p>
     <table class="data-table">
       <thead>
@@ -1551,6 +1597,7 @@ function renderDiagnosticsIfOpen(): void {
 
   els.diagnosticsBody.querySelector('#btn-diag-sim-error')?.addEventListener('click', () => {
     els.diagnosticsModal.hidden = true;
+    els.btnTopSettings.focus();
     sendToWorker({
       type: 'SIMULATE_ERROR',
       reason: 'Controlled worker exception triggered from Developer Diagnostics.',
@@ -1606,134 +1653,17 @@ function buildConfigurationFormSafeHtml(
   openAdvancedByDefault: boolean,
   requiresRestartNotice: boolean,
 ): SafeHtml {
-  const conditionOptions = ALL_CONDITIONS.map((c) =>
-    c === cfg.condition
-      ? html`<option value="${c}" selected>${safeLabel(CONDITION_LABELS, c, c)}</option>`
-      : html`<option value="${c}">${safeLabel(CONDITION_LABELS, c, c)}</option>`,
-  );
-  const locked = cfg.mode === 'locked_experiment';
-
-  const errBlock = (field: string): SafeHtml | string =>
-    configValidationErrors[field]
-      ? html`<div class="field-error" data-error-for="${field}">${configValidationErrors[field]}</div>`
-      : '';
-  const invCls = (field: string) => (configValidationErrors[field] ? 'invalid' : '');
-
+  cfg = pending ?? cfg;
   const advisories = diagnoseConfig(cfg);
   const dirtyDiv = configHasPendingEdits
     ? html`<div class="dirty-notice" id="insp-dirty-notice">Unsaved parameter edits — click <strong>${requiresRestartNotice ? 'Apply & Restart' : 'Apply Configuration'}</strong> to execute with your changes.</div>`
     : html`<div class="dirty-notice" id="insp-dirty-notice" hidden>Unsaved parameter edits — click <strong>${requiresRestartNotice ? 'Apply & Restart' : 'Apply Configuration'}</strong> to execute with your changes.</div>`;
 
-  const advOpen = openAdvancedByDefault || Object.keys(configValidationErrors).length > 0;
+  const advOpen = advancedOpen ?? openAdvancedByDefault;
   const advBody = html`
-      <summary>Advanced configuration</summary>
-      <div class="collapse-body">
-        <div class="inspector-field">
-          <label class="field-label" for="insp-mode">Protocol mode</label>
-          <select id="insp-mode" class="ui-select">
-            ${!locked ? html`<option value="sandbox" selected>Exploratory Sandbox (interventions allowed)</option>` : html`<option value="sandbox">Exploratory Sandbox (interventions allowed)</option>`}
-            ${locked ? html`<option value="locked_experiment" selected>Locked Experiment (reproducible protocol)</option>` : html`<option value="locked_experiment">Locked Experiment (reproducible protocol)</option>`}
-          </select>
-        </div>
-
-        <div class="field-grid-2">
-          <div class="inspector-field">
-            <label class="field-label" for="insp-arch">Policy architecture</label>
-            <select id="insp-arch" class="ui-select">
-              ${cfg.agentArchitecture === 'tabular_q' ? html`<option value="tabular_q" selected>Tabular Q-learning</option>` : html`<option value="tabular_q">Tabular Q-learning</option>`}
-              ${cfg.agentArchitecture === 'fixed_optimal_policy' ? html`<option value="fixed_optimal_policy" selected>Fixed Optimal (+Control)</option>` : html`<option value="fixed_optimal_policy">Fixed Optimal (+Control)</option>`}
-            </select>
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-states">Target states |S|</label>
-            <input id="insp-states" type="number" class="ui-input mono ${invCls('numStates')}" min="2" max="8" value="${cfg.numStates}" />
-            ${errBlock('numStates')}
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-symbols">Symbols |M|</label>
-            <input id="insp-symbols" type="number" class="ui-input mono ${invCls('numSymbols')}" min="2" max="8" value="${cfg.numSymbols}" />
-            ${errBlock('numSymbols')}
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-senders">Senders</label>
-            <input id="insp-senders" type="number" class="ui-input mono ${invCls('numSenders')}" min="1" max="12" value="${cfg.numSenders}" />
-            ${errBlock('numSenders')}
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-receivers">Receivers</label>
-            <input id="insp-receivers" type="number" class="ui-input mono ${invCls('numReceivers')}" min="1" max="12" value="${cfg.numReceivers}" />
-            ${errBlock('numReceivers')}
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-train">Train steps/gen</label>
-            <input id="insp-train" type="number" class="ui-input mono ${invCls('trainingStepsPerGen')}" min="20" max="10000" step="20" value="${cfg.trainingStepsPerGen}" />
-            ${errBlock('trainingStepsPerGen')}
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-eval">Frozen eval steps</label>
-            <input id="insp-eval" type="number" class="ui-input mono ${invCls('evaluationStepsPerGen')}" min="20" max="4000" step="20" value="${cfg.evaluationStepsPerGen}" />
-            ${errBlock('evaluationStepsPerGen')}
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-arch-cap">Archive records</label>
-            <input id="insp-arch-cap" type="number" class="ui-input mono ${invCls('archiveCapacity')}" min="10" max="4000" step="20" value="${cfg.archiveCapacity}" />
-            ${errBlock('archiveCapacity')}
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-arch-exp">Archive exposure</label>
-            <input id="insp-arch-exp" type="number" class="ui-input mono ${invCls('archiveExposureSteps')}" min="0" max="4000" step="20" value="${cfg.archiveExposureSteps}" />
-            ${errBlock('archiveExposureSteps')}
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-arch-mode">Exposure mode</label>
-            <select id="insp-arch-mode" class="ui-select ${invCls('archiveExposureMode')}">
-              ${cfg.archiveExposureMode === 'fixed_updates' ? html`<option value="fixed_updates" selected>Fixed updates (replay)</option>` : html`<option value="fixed_updates">Fixed updates (replay)</option>`}
-              ${cfg.archiveExposureMode === 'single_pass' ? html`<option value="single_pass" selected>Single pass (no replay)</option>` : html`<option value="single_pass">Single pass (no replay)</option>`}
-            </select>
-            ${errBlock('archiveExposureMode')}
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-del">Deletion fraction</label>
-            <input id="insp-del" type="number" class="ui-input mono ${invCls('archiveDeletionFraction')}" min="0" max="1" step="0.05" value="${cfg.archiveDeletionFraction}" />
-            ${errBlock('archiveDeletionFraction')}
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-lr">Learning rate α</label>
-            <input id="insp-lr" type="number" class="ui-input mono ${invCls('learningRate')}" min="0.005" max="1" step="0.02" value="${cfg.learningRate}" />
-            ${errBlock('learningRate')}
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-arch-lr">Archive LR α_arch</label>
-            <input id="insp-arch-lr" type="number" class="ui-input mono ${invCls('archiveLearningRate')}" min="0.005" max="1" step="0.02" value="${cfg.archiveLearningRate}" />
-            ${errBlock('archiveLearningRate')}
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-eps">Exploration ε</label>
-            <input id="insp-eps" type="number" class="ui-input mono ${invCls('explorationRate')}" min="0" max="1" step="0.02" value="${cfg.explorationRate}" />
-            ${errBlock('explorationRate')}
-          </div>
-          <div class="inspector-field">
-            <label class="field-label" for="insp-init-q">Initial Q-value</label>
-            <input id="insp-init-q" type="number" class="ui-input mono ${invCls('initialQValue')}" min="0" max="1" step="0.05" value="${cfg.initialQValue}" />
-            ${errBlock('initialQValue')}
-          </div>
-        </div>
-
-        <div class="field-grid-2">
-          <div class="inspector-field">
-            <label class="field-label" for="insp-suite-trials">Suite trials/cond</label>
-            <input id="insp-suite-trials" type="number" class="ui-input mono" min="1" max="25" value="${activePreset.comparisonSuite?.trialsPerCondition ?? 3}" />
-          </div>
-          <div class="inspector-field" style="justify-content:flex-end;">
-            <label class="check-row" for="insp-suite-paired">
-              <input id="insp-suite-paired" type="checkbox" checked />
-              Paired seeds
-            </label>
-          </div>
-        </div>
-      </div>
+    <summary>Advanced configuration <span id="advanced-count"></span></summary>
+    ${fields(cfg, trialCount ?? activePreset.comparisonSuite?.trialsPerCondition ?? 3, true)}
   `;
-
   const advDetails = advOpen
     ? html`<details class="inspector-collapse" id="insp-advanced-details" open>${advBody}</details>`
     : html`<details class="inspector-collapse" id="insp-advanced-details">${advBody}</details>`;
@@ -1749,27 +1679,15 @@ function buildConfigurationFormSafeHtml(
         ? html`<p class="muted-note">Changing parameters below requires restarting the current experiment.</p>`
         : ''
     }
+    <details class="inspector-collapse"><summary>Playback and information rules</summary>
+      <p>Step advances one round. Finish runs the remaining rounds. Speed changes playback timing only. Restart clears progress using the applied settings. Apply &amp; Restart uses the edits below.</p>
+      <p>Only the sender sees the target. The receiver sees the delivered symbol. Both receive the outcome after the guess. During replay the sender studies target and symbol, the receiver studies symbol and guess, and both use the recorded reward.</p>
+    </details>
+    <details class="inspector-collapse"><summary>Applied settings · ${activeConfig.mode === 'locked_experiment' ? 'Locked' : 'Sandbox'}</summary>
+      <pre>${JSON.stringify(activeConfig, null, 2)}</pre>
+    </details>
     ${dirtyDiv}
-
-    <div class="field-grid-2">
-      <div class="inspector-field">
-        <label class="field-label" for="insp-seed">Random seed</label>
-        <input id="insp-seed" type="number" class="ui-input mono ${invCls('seed')}" value="${cfg.seed}" />
-        ${errBlock('seed')}
-      </div>
-      <div class="inspector-field">
-        <label class="field-label" for="insp-gens">Generations</label>
-        <input id="insp-gens" type="number" class="ui-input mono ${invCls('generations')}" min="1" max="20" value="${cfg.generations}" />
-        ${errBlock('generations')}
-      </div>
-    </div>
-
-    <div class="inspector-field" style="margin-top:6px;">
-      <label class="field-label" for="insp-condition">Archive condition</label>
-      <select id="insp-condition" class="ui-select">${conditionOptions}</select>
-    </div>
-    <p class="muted-note" id="insp-condition-desc">${safeLabel(CONDITION_DESCRIPTIONS, cfg.condition, '')}</p>
-
+    ${fields(cfg, 1, false)}
     ${advDetails}
     ${advisoriesBlock}
 
@@ -1807,41 +1725,53 @@ function renderConfigAdvisoriesSafeHtml(advisories: readonly ConfigAdvisory[]): 
 }
 
 function bindConfigurationFormEvents(): void {
+  const root = els.inspectorBody;
+  const advanced = root.querySelector<HTMLDetailsElement>('#insp-advanced-details');
+  if (!advanced) return;
+  advanced.addEventListener('toggle', () => { advancedOpen = advanced.open; });
+  const input = (key: keyof typeof controls) =>
+    root.querySelector<HTMLInputElement | HTMLSelectElement>('#' + controls[key].id)!;
   const readForm = (): SimulationConfig => {
-    const valNum = (id: string) => {
-      const el = els.inspectorBody.querySelector<HTMLInputElement>(`#${id}`);
-      if (!el || el.value.trim() === '') return NaN;
-      return Number(el.value);
-    };
-    const valStr = (id: string, fallback: string) =>
-      els.inspectorBody.querySelector<HTMLSelectElement>(`#${id}`)?.value ?? fallback;
-
-    return {
-      ...activeConfig,
-      seed: valNum('insp-seed'),
-      generations: valNum('insp-gens'),
-      condition: valStr('insp-condition', activeConfig.condition) as ExperimentalCondition,
-      mode: valStr('insp-mode', activeConfig.mode) as ExperimentMode,
-      agentArchitecture: valStr('insp-arch', activeConfig.agentArchitecture) as AgentArchitecture,
-      numStates: valNum('insp-states'),
-      numSymbols: valNum('insp-symbols'),
-      numSenders: valNum('insp-senders'),
-      numReceivers: valNum('insp-receivers'),
-      trainingStepsPerGen: valNum('insp-train'),
-      evaluationStepsPerGen: valNum('insp-eval'),
-      archiveCapacity: valNum('insp-arch-cap'),
-      archiveExposureSteps: valNum('insp-arch-exp'),
-      archiveExposureMode: valStr(
-        'insp-arch-mode',
-        activeConfig.archiveExposureMode,
-      ) as ArchiveExposureMode,
-      archiveDeletionFraction: valNum('insp-del'),
-      learningRate: valNum('insp-lr'),
-      archiveLearningRate: valNum('insp-arch-lr'),
-      explorationRate: valNum('insp-eps'),
-      initialQValue: valNum('insp-init-q'),
-    };
+    const candidate = { ...activeConfig };
+    for (const key of keys) {
+      if (key === 'trials' || key === 'paired') continue;
+      const el = input(key);
+      Object.assign(candidate, { [key]: el instanceof HTMLInputElement ? el.valueAsNumber : el.value });
+    }
+    return candidate;
   };
+  function showErrors(errors: Record<string, string>, focus = true) {
+    let first: HTMLElement | undefined;
+    for (const key of keys) {
+      const el = input(key);
+      const error = root.querySelector<HTMLElement>('#' + el.id + '-error')!;
+      error.textContent = errors[key] ?? '';
+      error.hidden = !errors[key];
+      el.setAttribute('aria-invalid', String(!error.hidden));
+      el.setAttribute('aria-describedby', el.id + '-help' +
+        (key === 'condition' ? ' insp-condition-desc' : '') + (error.hidden ? '' : ' ' + error.id));
+      if (!error.hidden) {
+        if (controls[key].advanced && advanced) advanced.open = true;
+        first ??= el;
+      }
+    }
+    if (first && focus) {
+      for (let ancestor = first.parentElement; ancestor; ancestor = ancestor.parentElement)
+        if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
+      first.focus();
+    }
+  }
+  showErrors(configValidationErrors);
+  const pairedInput = input('paired') as HTMLInputElement;
+  pairedInput.checked = pairedSeedsEnabled;
+  const trialsInput = input('trials') as HTMLInputElement;
+  const replicationNote = root.querySelector<HTMLElement>('#insp-suite-trials-help')!;
+  const updateReplicationNote = () => {
+    replicationNote.textContent = trialsInput.valueAsNumber === 1
+      ? 'One trial cannot estimate variation. Use at least two seeds.'
+      : controls.trials.help;
+  };
+  updateReplicationNote();
 
   // Mark pending edits cleanly and surface live notice & regime advisories when user edits fields
   const dirtyNotice = els.inspectorBody.querySelector<HTMLElement>('#insp-dirty-notice');
@@ -1855,25 +1785,52 @@ function bindConfigurationFormEvents(): void {
     }
   });
 
-  els.inspectorBody.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select').forEach((el) => {
-    if (el.id === 'insp-suite-trials' || el.id === 'insp-suite-paired') return;
-    const markDirty = () => {
-      configHasPendingEdits = true;
-      if (dirtyNotice) dirtyNotice.hidden = false;
-      if (advisoriesHost) {
-        const candidate = readForm();
-        const advisories = diagnoseConfig(candidate);
-        advisoriesHost.hidden = advisories.length === 0;
-        setSafeHtml(advisoriesHost, renderConfigAdvisoriesSafeHtml(advisories));
+  const refresh = () => {
+    const candidate = readForm();
+    const edits = changes(activeConfig, candidate);
+    configHasPendingEdits = edits.length > 0;
+    pending = configHasPendingEdits ? candidate : null;
+    const count = edits.filter(e => e.advanced).length +
+      Number(trialsInput.valueAsNumber !== (activePreset.comparisonSuite?.trialsPerCondition ?? 3)) +
+      Number(!pairedInput.checked);
+    root.querySelector('#advanced-count')!.textContent = count ? '(' + count + ' changed)' : '';
+    if (dirtyNotice) {
+      dirtyNotice.hidden = !configHasPendingEdits;
+      dirtyNotice.textContent = 'Pending edits (applied → proposed): ' + edits.map(e =>
+        e.label + ': ' + e.before + ' → ' + (Number.isNaN(e.after) ? 'missing' : e.after)).join(' · ');
+    }
+    if (advisoriesHost) {
+      const warnings = diagnoseConfig(candidate);
+      advisoriesHost.hidden = !warnings.length;
+      setSafeHtml(advisoriesHost, renderConfigAdvisoriesSafeHtml(warnings));
+    }
+  };
+  if (pending || trialCount !== undefined || !pairedSeedsEnabled) refresh();
+  for (const key of keys) {
+    input(key).addEventListener('input', () => {
+      if (key === 'trials') {
+        trialCount = trialsInput.valueAsNumber;
+        updateReplicationNote();
       }
-    };
-    el.addEventListener('input', markDirty);
-    el.addEventListener('change', markDirty);
-  });
+      if (key === 'paired') pairedSeedsEnabled = pairedInput.checked;
+      refresh();
+      if (Object.keys(configValidationErrors).length) {
+        configValidationErrors = validateConfig(readForm()).errors;
+        showErrors(configValidationErrors, false);
+      }
+    });
+  }
+  const validate = () => {
+    const result = validateConfig(readForm());
+    configValidationErrors = result.errors;
+    showErrors(result.errors);
+    return result;
+  };
 
   els.inspectorBody.querySelector('#btn-insp-apply')?.addEventListener('click', () => {
-    const candidate = readForm();
-    const ok = initializeExperimentConfig(candidate, true);
+    const result = validate();
+    if (!result.valid || !confirmRestart()) return;
+    const ok = initializeExperimentConfig(result.sanitized, true);
     if (ok) {
       renderInspector(true);
       updateTransportBar();
@@ -1881,6 +1838,9 @@ function bindConfigurationFormEvents(): void {
   });
 
   els.inspectorBody.querySelector('#btn-insp-reset-defaults')?.addEventListener('click', () => {
+    if (!confirmRestart()) return;
+    trialCount = undefined;
+    pairedSeedsEnabled = true;
     configValidationErrors = {};
     configHasPendingEdits = false;
     initializeExperimentConfig({ ...activePreset.config }, true);
@@ -1889,42 +1849,28 @@ function bindConfigurationFormEvents(): void {
   });
 
   els.inspectorBody.querySelector('#btn-insp-verify')?.addEventListener('click', () => {
-    const candidate = readForm();
-    const validation = validateConfig(candidate);
-    configValidationErrors = validation.errors;
-    if (!validation.valid) {
-      renderInspector(true);
-      return;
-    }
+    const validation = validate();
+    if (!validation.valid) return;
     replayBanner = { state: 'running', text: 'Checking two independent replays…' };
     renderInspector(true);
     sendToWorker({ type: 'VERIFY_REPLAY', config: validation.sanitized });
   });
 
   els.inspectorBody.querySelector('#btn-insp-duplicate')?.addEventListener('click', () => {
-    const candidate = readForm();
-    const validation = validateConfig(candidate);
+    const validation = validate();
+    if (!validation.valid || !confirmRestart()) return;
     openExperiment('custom_lab', { customConfig: validation.sanitized });
   });
 
-  els.inspectorBody.querySelector('#btn-insp-run-suite')?.addEventListener('click', () => {
-    const candidate = readForm();
-    const validation = validateConfig(candidate);
-    configValidationErrors = validation.errors;
-    if (!validation.valid) {
-      renderInspector(true);
+  root.querySelectorAll('#btn-insp-run-suite, #btn-done-suite').forEach(button => button.addEventListener('click', () => {
+    const validation = validate();
+    if (!validation.valid) return;
+    if (!trialsInput.value || !trialsInput.validity.valid) {
+      showErrors({trials: 'Choose 1 to 25 whole trials per condition.'});
       return;
     }
-    activeConfig = validation.sanitized;
-    const trials = Number(
-      els.inspectorBody.querySelector<HTMLInputElement>('#insp-suite-trials')?.value ??
-        activePreset.comparisonSuite?.trialsPerCondition ??
-        3,
-    );
-    const paired =
-      els.inspectorBody.querySelector<HTMLInputElement>('#insp-suite-paired')?.checked ?? true;
-    startComparisonSuite(trials, paired);
-  });
+    startComparisonSuite(trialsInput.valueAsNumber, pairedInput.checked, validation.sanitized);
+  }));
 }
 
 function updateLiveInspectorFields(): void {
@@ -1943,10 +1889,10 @@ function updateLiveInspectorFields(): void {
   setTxt('insp-live-progress', `${snap.globalStep} / ${total}`);
   setTxt(
     'insp-live-acc',
-    latestGen
-      ? `${(latestGen.evalAccuracy * 100).toFixed(1)}% (eval)`
+    latestGen && (!recent || recent.generation <= latestGen.generation)
+      ? `${formatPct(latestGen.evalAccuracy)} (G${latestGen.generation} test) · ${accuracy(latestGen.evalAccuracy, latestGen.chanceBaseline, latestGen.evalSampleCount)}`
       : recent
-        ? `${(recent.rollingAccuracy * 100).toFixed(1)}% (rolling)`
+        ? `${formatPct(recent.rollingAccuracy)} (practice) · ${accuracy(recent.rollingAccuracy, 1 / snap.config.numStates, recent.step)}`
         : 'Not yet available',
   );
   setTxt('insp-live-chance', `${(100 / snap.config.numStates).toFixed(1)}%`);
@@ -2447,9 +2393,6 @@ function renderActiveCompletedInspector(snap: SimulationSnapshot): void {
   els.inspectorBody.querySelector('#btn-done-contrasts-csv')?.addEventListener('click', () => {
     sendToWorker({ type: 'REQUEST_EXPORT', format: 'contrasts_csv' });
   });
-  els.inspectorBody.querySelector('#btn-done-suite')?.addEventListener('click', () => {
-    startComparisonSuite(activePreset.comparisonSuite?.trialsPerCondition ?? 3, true);
-  });
 
   bindConfigurationFormEvents();
 }
@@ -2559,15 +2502,15 @@ function renderCompletedResultInspector(entry: SavedResultEntry): void {
   });
 }
 
-function startComparisonSuite(trials: number, pairedSeeds: boolean): void {
+function startComparisonSuite(trials: number, pairedSeeds: boolean, config: SimulationConfig): void {
   if (isSuiteRunning) return;
   isSuiteRunning = true;
   lifecycleState = 'running';
-  suiteProgressText = 'Starting paired multi-trial suite…';
+  suiteProgressText = 'Starting locked multi-trial suite…';
   pushActivity(`Started locked comparison suite (${trials} trials/condition).`);
   const suiteCfg = buildPresetSuiteConfig(
     activePreset,
-    activeConfig,
+    config,
     trials,
     undefined,
     pairedSeeds,
@@ -2627,19 +2570,23 @@ function updateTransportBar(): void {
         : '';
   const statusLabel =
     lifecycleState === 'error'
-      ? 'Error'
+      ? 'Interrupted · restart to recover'
       : lifecycleState === 'completed'
         ? 'Completed'
         : lifecycleState === 'running'
-          ? `Running · ${snap.phase.replace('_', ' ')}`
+          ? ({ idle: 'Starting', archive_exposure: 'Studying records', training: 'Practicing', evaluation: 'Testing with learning paused', complete: 'Completed' })[snap.phase]
           : lifecycleState === 'paused'
             ? 'Paused'
             : 'Ready';
 
+  const status = document.getElementById('run-status')!;
+  const announcement = (isSuiteRunning ? 'Running comparison' : statusLabel) +
+    (worker.getInfo().mode === 'main_thread_fallback' ? ' · Compatibility mode on the main thread' : '');
+  if (status.textContent !== announcement) status.textContent = announcement;
   setSafeHtml(
     els.expSubbarMeta,
     html`
-      <span><span class="status-dot ${statusClass}"></span>${statusLabel}</span>
+      <span><span class="status-dot ${statusClass}"></span>${announcement}</span>
       <span class="mono">Gen ${Math.min(snap.generation + 1, snap.config.generations)}/${snap.config.generations}</span>
     `,
   );
@@ -2901,16 +2848,19 @@ els.btnOpenDiagnostics.addEventListener('click', () => {
   els.settingsPopover.hidden = true;
   els.btnTopSettings.setAttribute('aria-expanded', 'false');
   els.diagnosticsModal.hidden = false;
+  els.btnCloseDiagnostics.focus();
   renderDiagnosticsIfOpen();
 });
 
 els.btnCloseDiagnostics.addEventListener('click', () => {
   els.diagnosticsModal.hidden = true;
+  els.btnTopSettings.focus();
 });
 
 els.diagnosticsModal.addEventListener('click', (e) => {
   if (e.target === els.diagnosticsModal) {
     els.diagnosticsModal.hidden = true;
+    els.btnTopSettings.focus();
   }
 });
 
@@ -2963,6 +2913,16 @@ els.btnClearSelection.addEventListener('click', () => {
 
 // Experiment subtabs
 document.querySelectorAll<HTMLButtonElement>('.subtab-btn').forEach((btn) => {
+  btn.addEventListener('keydown', event => {
+    const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('.subtab-btn'));
+    const i = tabs.indexOf(btn);
+    const target = { ArrowRight: (i + 1) % tabs.length, ArrowLeft: (i + tabs.length - 1) % tabs.length,
+      Home: 0, End: tabs.length - 1 }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    tabs[target]?.focus();
+    tabs[target]?.click();
+  });
   btn.addEventListener('click', () => {
     const tab = btn.dataset.subtab as ExperimentSubtab | undefined;
     if (tab) setExperimentSubtab(tab);
@@ -2999,7 +2959,7 @@ els.btnTransportPlay.addEventListener('click', () => {
 });
 
 els.btnTransportRestart.addEventListener('click', () => {
-  if (isSuiteRunning) return;
+  if (isSuiteRunning || !confirmRestart()) return;
   worker.ensureHealthy();
   initializeExperimentConfig(activeConfig, true);
   renderInspector(true);
@@ -3060,8 +3020,20 @@ window.addEventListener('unhandledrejection', (ev) => {
 // Global Keyboard Shortcuts (Space: Play/Pause, Escape: Close modals/menus or deselect)
 window.addEventListener('keydown', (e) => {
   const tag = (document.activeElement?.tagName ?? '').toLowerCase();
-  const inForm = tag === 'input' || tag === 'textarea' || tag === 'select' || tag === 'button';
+  const inForm = tag === 'input' || tag === 'textarea' || tag === 'select' || tag === 'button' || tag === 'summary';
 
+  if (!els.diagnosticsModal.hidden && e.key === 'Tab') {
+    const buttons = els.diagnosticsModal.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
+    const first = buttons[0], last = buttons[buttons.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last?.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first?.focus();
+    }
+    return;
+  }
   if (
     e.code === 'Space' &&
     !inForm &&
@@ -3074,8 +3046,10 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === 'Escape') {
     if (!els.diagnosticsModal.hidden) {
       els.diagnosticsModal.hidden = true;
+      els.btnTopSettings.focus();
     } else if (!els.settingsPopover.hidden) {
       els.settingsPopover.hidden = true;
+      els.btnTopSettings.focus();
       els.btnTopSettings.setAttribute('aria-expanded', 'false');
     } else if (currentSelection !== null) {
       currentSelection = null;

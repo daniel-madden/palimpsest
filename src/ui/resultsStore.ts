@@ -92,6 +92,10 @@ function isValidGenerationMetric(candidate: unknown): boolean {
     isNullableFiniteNum(g.semanticDriftCumulative) &&
     isFiniteNum(g.archiveRecordCount) &&
     isFiniteNum(g.archiveExposureApplied) &&
+    Array.isArray(g.learningCurve) &&
+    g.learningCurve.length <= 10000 &&
+    g.learningCurve.every(point => point && isFiniteNum(point.globalStep) &&
+      isFiniteNum(point.generation) && isFiniteNum(point.rollingAccuracy)) &&
     Array.isArray(g.senderModalSymbols) &&
     g.senderModalSymbols.length <= 16 &&
     g.senderModalSymbols.every(isFiniteNum)

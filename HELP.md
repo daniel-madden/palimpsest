@@ -23,6 +23,17 @@ No programming, AI, or reinforcement-learning background is required to run expe
 
 ---
 
+## Set up and run an experiment
+
+Start with **Experiments**. Expand **What to expect and compare** to see the question, a reference condition and a limitation for each study.
+
+- **World** defines the participants, available targets and messages. A target is the situation the sender sees. Each sender can send one message per round.
+- **History** determines what a new population receives. During archive study the sender uses the recorded target, message and reward. The receiver uses the message, recorded guess and reward. Only direct transfer copies the previous population’s reward estimates.
+- **Experiment** sets the seed, generations and practice and test budgets. Open **Advanced configuration** for learning rates and comparison settings. The changed count tracks edits. **Applied settings** shows the run currently in memory.
+- **Step** advances one round. **Finish** runs the remaining rounds. **Speed** changes pacing. **Restart** clears progress with the same applied configuration. **Apply & Restart** uses the proposed settings. Cancel the confirmation to keep an unfinished run.
+
+Use Tab to reach controls and Enter or Space to expand a section. Left and right arrows switch experiment tabs or resize a focused panel divider. Open the activity feed to inspect a round. The highest estimated reward in a row can be shared by several choices. A tied row gives no unique recommendation.
+
 ## Understanding the Simulation
 
 - **Agents (Senders & Receivers):** On each interaction, the environment samples a target state (`S0..S3` by default). A **Sender** observes only the state and transmits an arbitrary discrete symbol (`α, β, γ, δ…`). A **Receiver** observes *only* the transmitted symbol—never the target state—and guesses the state.
@@ -36,12 +47,12 @@ No programming, AI, or reinforcement-learning background is required to run expe
 
 | Condition | Role | Description |
 |---|---|---|
-| **1. No Inherited Archive** | De novo baseline | Complete memory reset; zero archive exposure. |
-| **2. Authentic Ancestral Archive** | Primary test | Complete reset followed by learning from verbatim parent interaction records. |
-| **3. Randomized Archive** | Misleading-information control | Ancestral symbols are shuffled across records; preserves exposure count and reward marginals while destroying signal-meaning structure. Because scrambled symbols remain paired with positive rewards, this is a **misleading-information control** (it can reduce early accuracy below *No Archive*), not a neutral baseline. |
-| **4. Unrelated Population Archive** | Specificity control | Verbatim records from an independent population trained under a separate seed. Separates generic **learning speedup** from lineage-specific **convention inheritance** (parent compatibility and low drift). |
-| **5. Partial Archive Deletion** | Degradation test | Deterministically erases a configured fraction of ancestral records before exposure. Under `fixed_updates` (default), surviving records are replayed to fill the step budget, masking deletion until very high erasure; use `single_pass` exposure mode to eliminate replay and test record-count loss directly. |
-| **6. Direct Learned-State Transfer** | Positive control | Deep-copies parent Q-tables directly without resetting. |
+| `no_archive` **1. No Inherited Archive** | De novo baseline | Complete memory reset; zero archive exposure. |
+| `authentic_archive` **2. Authentic Ancestral Archive** | Primary test | Complete reset followed by learning from verbatim parent interaction records. |
+| `randomized_archive` **3. Randomized Archive** | Misleading-information control | Ancestral symbols are shuffled across records; preserves exposure count and reward marginals while disrupting associations that may partly survive by chance. Because scrambled symbols remain paired with positive rewards, this is a **misleading-information control** (it can reduce early accuracy below *No Archive*), not a neutral baseline. |
+| `unrelated_archive` **4. Unrelated Population Archive** | Specificity control | Verbatim records from an independent population trained under a separate seed. Separates generic **learning speedup** from lineage-specific **convention inheritance** (parent compatibility and low drift). |
+| `partial_deletion` **5. Partial Archive Deletion** | Degradation test | Deterministically erases a configured fraction of ancestral records before exposure. Under `fixed_updates` (default), surviving records are replayed to fill the step budget, masking deletion until very high erasure; use `single_pass` exposure mode to eliminate replay and test record-count loss directly. |
+| `direct_state_transfer` **6. Direct Learned-State Transfer** | Positive control | Deep-copies parent Q-tables directly without resetting. |
 
 - **Recommended Future Control (Not Implemented):** A *compute-matched extra-practice control* (granting `no_archive` agents extra live training steps equal to the archive exposure budget) would isolate offline archive reading from total update count without misleading tuples.
 - **Configuring Parameters:** Every supported parameter (seed, states, symbols, senders, receivers, generations, training/eval steps, archive capacity/exposure/exposure mode/deletion, learning rates `α` & `α_arch`, exploration `ε`, initial Q-value, policy architecture, Sandbox vs. Locked mode) can be configured in **Custom Laboratory** (or duplicated there from any guided preset via **Open in Custom Lab**). Invalid values display inline validation messages; risky regimes display non-blocking advisory warnings.
@@ -57,7 +68,9 @@ No programming, AI, or reinforcement-learning background is required to run expe
 - **Ancestral Convention Similarity & Semantic Drift:** Mean base-2 Jensen-Shannon divergence between a generation's symbol-production distribution and its ancestor's without relabeling symbols ($\text{Sim} = 1 - \text{Drift}$).
 - **Cross-Population Compatibility:** Bidirectional frozen coordination accuracy between adjacent (or founding) generations.
 - **Learning Efficiency:** Training AUC, Early 20% accuracy, and steps to criterion.
-- **Persistence & Exports:** Up to 25 completed run summaries persist locally in browser `localStorage` under **Results** (where you can reopen saved metrics or compare runs side by side). Because browser storage has size limits, full raw per-step observation logs are included in **JSON** exports and tidy generation/trial tables in **CSV** exports.
+- **Persistence & Exports:** Up to 25 completed run summaries persist locally in browser `localStorage` under **Results** (where you can reopen saved metrics or compare runs side by side). Export the original JSON before leaving the run if you need raw records. At most 50,000 observations are retained. Reopened summaries omit the raw log.
+
+Open **Results → Reproduce this run** to see the applied configuration, execution details and intervention history. **Verify Replay** compares two fresh executions. Use the [data dictionary](DATA_DICTIONARY.md) to reconstruct comparisons, interpret missing values and distinguish percentage points from percentages.
 
 > **Proportionate Interpretation:** Single-trial runs ($N = 1$) cannot establish statistical significance. Use locked multi-trial suites for Mean ± 1 SD summaries.
 

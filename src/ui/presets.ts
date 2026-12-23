@@ -361,35 +361,35 @@ export function interpretCompletedRun(
 
   if (isFixed) {
     headline = 'Fixed-policy positive control verified';
-    summary = `Using a predefined one-to-one mapping (not emergent learning), frozen evaluation achieved ${accPct}% accuracy vs. ${chancePct}% chance (NMI: ${last.normalizedMutualInformation.toFixed(2)}).`;
+    summary = `Using a predefined strategy (not emergent learning), frozen evaluation achieved ${accPct}% accuracy vs. ${chancePct}% chance (NMI: ${last.normalizedMutualInformation.toFixed(2)}).`;
   } else if (marginAboveChance >= 0.4) {
     headline = 'Strong coordination observed in this run';
     summary = `In Generation ${last.generation}, frozen evaluation accuracy reached ${accPct}% compared to the ${chancePct}% theoretical chance baseline (NMI: ${last.normalizedMutualInformation.toFixed(2)}).`;
   } else if (marginAboveChance >= 0.15) {
     headline = 'Partial coordination observed in this run';
-    summary = `In Generation ${last.generation}, frozen accuracy reached ${accPct}% vs. ${chancePct}% chance (NMI: ${last.normalizedMutualInformation.toFixed(2)}). Agents formed partial symbol associations without full convergence.`;
+    summary = `In Generation ${last.generation}, frozen accuracy reached ${accPct}% vs. ${chancePct}% chance (NMI: ${last.normalizedMutualInformation.toFixed(2)}). Compare this score with randomized delivery to check how much the messages helped.`;
   } else {
     headline = 'No clear coordination above chance in this run';
     summary = `In Generation ${last.generation}, frozen accuracy was ${accPct}% compared to the ${chancePct}% chance baseline. Non-convergence is a valid scientific outcome in emergent signaling rather than a software error.`;
   }
 
   const guidanceParts: string[] = [];
-  if (preset.id === 'radio_silence' || last.ablationDelta > 0.15) {
+  if (last.ablationDelta > 0.15) {
     guidanceParts.push(
-      `Under communication ablation (replacing delivered symbols with uniform random symbols without retraining), accuracy dropped from ${accPct}% to ${ablPct}% (delta: ${(last.ablationDelta * 100).toFixed(1)}%), consistent with causal reliance on the discrete channel.`,
+      `Randomizing the delivered message without retraining reduced accuracy from ${accPct}% to ${ablPct}%, a drop of ${(last.ablationDelta * 100).toFixed(1)} percentage points. This suggests the receiver relied on the message.`,
     );
   } else {
     guidanceParts.push(
-      `Ablated channel accuracy was ${ablPct}% (theoretical chance ${chancePct}%).`,
+      `With random messages, accuracy was ${ablPct}% against ${chancePct}% chance. The intact channel had no large advantage in this run.`,
     );
   }
 
   if (last.generation >= 1 && last.ancestralSimilarityPrev !== null) {
     const simPct = (last.ancestralSimilarityPrev * 100).toFixed(1);
-    const driftPct = ((last.semanticDriftStep ?? 0) * 100).toFixed(1);
-    const compatPct = ((last.compatibilityWithPrev ?? 0) * 100).toFixed(1);
+    const percent = (value: number | null) =>
+      value === null ? 'unavailable' : (value * 100).toFixed(1) + '%';
     guidanceParts.push(
-      `Relative to Generation ${last.generation - 1}, cross-generation compatibility was ${compatPct}%, ancestral convention similarity was ${simPct}%, and stepwise semantic drift was ${driftPct}%.`,
+      `Relative to Generation ${last.generation - 1}, cross-generation compatibility was ${percent(last.compatibilityWithPrev)}, ancestral convention similarity was ${simPct}%, and stepwise semantic drift was ${percent(last.semanticDriftStep)}.`,
     );
   }
 

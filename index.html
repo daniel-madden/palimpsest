@@ -144,19 +144,20 @@
         <section id="view-experiment" class="workspace-view experiment-view" aria-label="Experiment workspace" hidden>
           <div class="experiment-subbar">
             <div class="subtab-strip" role="tablist" aria-label="Experiment views">
-              <button type="button" class="subtab-btn active" role="tab" aria-selected="true" data-subtab="simulation">
+              <button type="button" class="subtab-btn active" role="tab" aria-selected="true" id="tab-simulation" aria-controls="subpanel-simulation" data-subtab="simulation">
                 Simulation
               </button>
-              <button type="button" class="subtab-btn" role="tab" aria-selected="false" data-subtab="results">
+              <button type="button" class="subtab-btn" role="tab" aria-selected="false" id="tab-results" aria-controls="subpanel-results" data-subtab="results">
                 Results
               </button>
-              <button type="button" class="subtab-btn" role="tab" aria-selected="false" data-subtab="communication">
+              <button type="button" class="subtab-btn" role="tab" aria-selected="false" id="tab-communication" aria-controls="subpanel-communication" data-subtab="communication">
                 Communication
               </button>
-              <button type="button" class="subtab-btn" role="tab" aria-selected="false" data-subtab="genealogy">
+              <button type="button" class="subtab-btn" role="tab" aria-selected="false" id="tab-genealogy" aria-controls="subpanel-genealogy" data-subtab="genealogy">
                 Genealogy
               </button>
             </div>
+            <span class="visually-quiet" role="status" id="run-status"></span>
             <div class="experiment-subbar-meta" id="experiment-subbar-meta"></div>
           </div>
 
@@ -167,7 +168,7 @@
           <div id="demo-banner" class="demo-banner" hidden></div>
 
           <!-- Subtab: Simulation (Three.js primary viewport + collapsible activity feed) -->
-          <div id="subpanel-simulation" class="exp-subpanel active" role="tabpanel">
+          <div id="subpanel-simulation" aria-labelledby="tab-simulation" class="exp-subpanel active" role="tabpanel">
             <div class="viewport-stage" id="viewport-stage">
               <div id="viewport-host" class="viewport-canvas-host"></div>
 
@@ -182,7 +183,7 @@
                 </button>
               </div>
 
-              <div class="viewport-interaction-pill" id="viewport-interaction-pill" aria-live="polite">
+              <div class="viewport-interaction-pill" id="viewport-interaction-pill">
                 Ready — press Play or Step to observe an interaction
               </div>
             </div>
@@ -207,28 +208,31 @@
           </div>
 
           <!-- Subtab: Results (Charts + proportionate findings + ablation callout + optional paired suite) -->
-          <div id="subpanel-results" class="exp-subpanel scrollable-panel" role="tabpanel" hidden>
+          <div id="subpanel-results" aria-labelledby="tab-results" class="exp-subpanel scrollable-panel" role="tabpanel" hidden>
             <div id="exp-results-summary" class="results-summary-strip"></div>
             <div id="exp-ablation-callout" class="surface-block" hidden></div>
+            <div id="research-notes" class="surface-block"></div>
             <div class="charts-stack">
               <div class="surface-block">
                 <div class="block-head">Learning trajectory &amp; frozen evaluations</div>
-                <canvas id="chart-learning" class="chart-canvas"></canvas>
+                <canvas role="img" aria-label="Practice accuracy by global round" aria-describedby="learning-data" id="chart-learning" class="chart-canvas"></canvas>
+                <div class="table-scroll" id="learning-data"></div>
               </div>
               <div class="surface-block">
                 <div class="block-head">Generational metrics</div>
-                <canvas id="chart-generations" class="chart-canvas"></canvas>
+                <canvas role="img" aria-label="Scores by generation" aria-describedby="generation-data" id="chart-generations" class="chart-canvas"></canvas>
+                <div class="table-scroll" id="generation-data"></div>
               </div>
             </div>
             <div id="exp-suite-container" class="surface-block" hidden>
-              <div class="block-head">Paired multi-trial comparison (Mean ± 1 SD)</div>
-              <canvas id="chart-suite" class="chart-canvas tall"></canvas>
+              <div class="block-head">Multi-trial comparison (Mean ± 1 SD)</div>
+              <canvas role="img" aria-label="Condition means and sample standard deviations" aria-describedby="exp-suite-table" id="chart-suite" class="chart-canvas tall"></canvas>
               <div id="exp-suite-table" class="table-scroll"></div>
             </div>
           </div>
 
           <!-- Subtab: Communication (Symbol-Meaning Matrices & Agent table) -->
-          <div id="subpanel-communication" class="exp-subpanel scrollable-panel" role="tabpanel" hidden>
+          <div id="subpanel-communication" aria-labelledby="tab-communication" class="exp-subpanel scrollable-panel" role="tabpanel" hidden>
             <div class="surface-block">
               <div class="block-head">Empirical symbol–meaning distributions (frozen evaluation)</div>
               <div id="comm-matrix-host"></div>
@@ -240,7 +244,7 @@
           </div>
 
           <!-- Subtab: Genealogy (Lineage SVG + Generation Table) -->
-          <div id="subpanel-genealogy" class="exp-subpanel scrollable-panel" role="tabpanel" hidden>
+          <div id="subpanel-genealogy" aria-labelledby="tab-genealogy" class="exp-subpanel scrollable-panel" role="tabpanel" hidden>
             <div class="surface-block">
               <div class="block-head">Generational lineage &amp; archive transmission</div>
               <div class="genealogy-scroll" id="genealogy-host"></div>
@@ -303,7 +307,7 @@
               class="icon-btn"
               id="btn-transport-restart"
               aria-label="Restart experiment"
-              title="Restart experiment"
+              title="Discard current progress and restart with applied settings"
             ></button>
             <button
               type="button"
@@ -355,7 +359,7 @@
 
         <div class="transport-right">
           <label for="transport-speed" class="transport-speed-label">Speed</label>
-          <select id="transport-speed" class="ui-select speed-select" aria-label="Playback speed">
+          <select id="transport-speed" class="ui-select speed-select" aria-label="Playback speed" title="Changes timing only. Practice and test budgets stay the same.">
             <option value="slow">Slow</option>
             <option value="normal" selected>Normal</option>
             <option value="fast">Fast</option>

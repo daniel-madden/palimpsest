@@ -92,6 +92,7 @@ export class WorldViewport {
   private archiveHitMesh: THREE.Mesh | null = null;
   private selectionBracket: THREE.LineSegments | null = null;
 
+  private readonly reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   private readonly activeSignals: ActiveSignalAnim[] = [];
   private readonly activePulses: PulseRingAnim[] = [];
 
@@ -296,7 +297,7 @@ export class WorldViewport {
    * Spawn crisp geometric communication packets for incoming visual events.
    */
   public enqueueVisualEvents(events: readonly SignalVisualEvent[]): void {
-    if (!this.renderer || !this.animationsEnabled || events.length === 0) return;
+    if (this.reduceMotion?.matches || !this.renderer || !this.animationsEnabled || events.length === 0) return;
 
     const archiveOrigin = new THREE.Vector3(0, 1.35, -4.6);
 
@@ -1030,7 +1031,7 @@ export class WorldViewport {
     // Gentle rotation of state polyhedra for visual clarity
     for (let i = 0; i < this.stateNodes.length; i++) {
       const mesh = this.stateNodes[i]?.children[1];
-      if (mesh) {
+      if (mesh && !this.reduceMotion?.matches) {
         mesh.rotation.y += dt * 0.38;
       }
     }

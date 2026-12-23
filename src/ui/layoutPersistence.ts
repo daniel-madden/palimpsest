@@ -137,6 +137,15 @@ export class LayoutController {
   }
 
   private apply(): void {
+    for (const [handle, value, min, max] of [
+      [this.leftHandle, this.state.leftWidth, 180, 380],
+      [this.rightHandle, this.state.rightWidth, 240, 460],
+    ] as const) {
+      handle.setAttribute('aria-valuenow', String(value));
+      handle.setAttribute('aria-valuemin', String(min));
+      handle.setAttribute('aria-valuemax', String(max));
+      handle.setAttribute('aria-valuetext', value + ' pixels');
+    }
     this.appEl.style.setProperty(
       '--left-w',
       this.state.leftCollapsed ? '56px' : `${this.state.leftWidth}px`,

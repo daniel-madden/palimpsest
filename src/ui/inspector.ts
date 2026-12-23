@@ -1,3 +1,4 @@
+import { interaction, preference } from './interpretation.ts';
 /**
  * PALIMPSEST — Symbol-Meaning Matrix, Agent, Archive & Interaction Inspectors
  *
@@ -148,35 +149,12 @@ export function renderAgentInspectorHTML(
 
   for (let r = 0; r < agent.rows; r++) {
     const row: number[] = [];
-    let bestCol = 0;
-    let bestVal = -Infinity;
-    for (let c = 0; c < agent.cols; c++) {
-      const v = agent.qTable[r * agent.cols + c] ?? 0;
-      row.push(v);
-      if (v > bestVal) {
-        bestVal = v;
-        bestCol = c;
-      }
-    }
+    for (let c = 0; c < agent.cols; c++) row.push(agent.qTable[r * agent.cols + c] ?? NaN);
     matrix.push(row);
-    const color =
-      agent.role === 'sender' ? getDiscreteColor(bestCol) : getDiscreteColor(r);
-    const strength =
-      agent.architecture === 'fixed_optimal_policy'
-        ? 'fixed control'
-        : Math.abs(bestVal - 0.5) < 0.02
-          ? 'neutral'
-          : bestVal >= 0.7
-            ? 'strong'
-            : bestVal >= 0.52
-              ? 'emerging'
-              : 'weak';
     associations.push(html`
       <li class="assoc-row">
         <span class="assoc-from">${rowLabels[r]}</span>
-        <span class="assoc-arrow">→</span>
-        <span class="assoc-to" style="color:${color};">${colLabels[bestCol]}</span>
-        <span class="assoc-score">${bestVal.toFixed(2)} · ${strength}</span>
+        <span class="assoc-score">${preference(row, colLabels)}</span>
       </li>
     `);
   }
@@ -244,6 +222,7 @@ export function renderAgentInspectorHTML(
 
     <div class="inspector-subsection">
       <div class="subsection-title">${agent.role === 'sender' ? 'Learned state → symbol associations' : 'Learned symbol → state associations'}</div>
+      <p class="inspector-copy">Highest reward estimates by input. ${agent.interactionCount} live rounds and ${agent.archiveUpdates} record updates across this agent. Per-choice counts unavailable. Ties have no unique best choice.</p>
       <ul class="assoc-list">${associations}</ul>
     </div>
 
@@ -351,6 +330,8 @@ export function renderInteractionInspectorHTML(
     : 'No weight update (fixed-policy positive control).';
 
   return renderHtml(html`
+    <p>${interaction(ev)}</p>
+    <details><summary>Technical details</summary>
     <div class="prop-grid">
       <div class="prop-item"><span class="prop-k">Interaction #</span><span class="prop-v mono">${ev.globalStep}</span></div>
       <div class="prop-item"><span class="prop-k">Phase</span><span class="prop-v">${ev.phase.replace('_', ' ')}</span></div>
@@ -365,7 +346,7 @@ export function renderInteractionInspectorHTML(
     <div class="inspector-subsection">
       <div class="subsection-title">Learning update</div>
       <p class="inspector-copy">${updateDesc}</p>
-    </div>
+    </div></details>
   `);
 }
 

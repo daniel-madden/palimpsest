@@ -24,7 +24,7 @@ Requires **Node.js 20+**.
 
 ```bash
 # Install dependencies
-npm install
+npm ci
 
 # Start the local development server
 npm run dev
@@ -45,19 +45,27 @@ For a plain-language walkthrough of the interface, see [`HELP.md`](HELP.md) (als
 
 ## First Contact in screenshots
 
-![First Contact running with four possible states, one sender, one receiver, and the activity feed](verification_evidence/screenshots/03_active_communication.png)
+![First Contact running with four possible states, one sender, one receiver, and the activity feed](verification_evidence/guidance/03_active_communication.png)
 
 **Follow one exchange.** The activity feed shows what the sender saw, which symbol it sent, and whether the receiver guessed the right state.
 
-![Paused simulation with the sender’s learned state-to-symbol associations and Q-table in the right panel](verification_evidence/screenshots/05_selected_sender_inspector.png)
+![Paused simulation with the sender’s learned state-to-symbol associations and Q-table in the right panel](verification_evidence/guidance/05_selected_sender_inspector.png)
 
 **Inspect the sender.** Pause and select **Sender 0** to see which symbol it favors for each state. The Q-table shows the estimated reward for each possible choice.
 
-![Results comparing 100% accuracy with the normal channel and 27.5% with randomized symbols](verification_evidence/screenshots/08_completed_results.png)
+![Results comparing 100% accuracy with the normal channel and 27.5% with randomized symbols](verification_evidence/guidance/08_completed_results.png)
 
 **Test whether the symbols matter.** In this run, the receiver guessed correctly 100% of the time. With both agents’ policies held fixed, randomizing the symbols dropped accuracy to 27.5%, close to the 25% chance baseline.
 
 ---
+
+## Configure and reproduce an experiment
+
+![Custom Laboratory showing four applied generations and a pending edit to six](verification_evidence/guidance/07_pending_settings.png)
+
+**Review changes before applying them.** In Custom Laboratory, the inspector shows a proposed change from four generations to six. The current run still shows four. Choose **Apply Configuration** to use six. During a run, **Apply & Restart** asks before discarding progress.
+
+**Check the result.** Open **Results → Reproduce this run** to review the seed, applied settings and intervention history. **Verify Replay** compares two fresh runs. Save the original JSON if you need raw observations. The [data dictionary](DATA_DICTIONARY.md) explains the recording limit and how to interpret missing values.
 
 ## How the Simulation Works
 
@@ -104,7 +112,7 @@ PALIMPSEST includes built-in scenarios so you can observe baseline behavior befo
 ### Sandbox vs. Locked Experiments
 
 * **Sandbox Mode:** Designed for exploration. Step through individual interactions, inspect agent lookup tables, tweak parameters on the fly, delete or scramble archives mid-run, and force generational turnover. All interventions are recorded.
-* **Locked Experiment Mode:** Designed for reproducible comparisons. Locks parameters during execution, runs multi-trial suites across conditions using paired random seeds (so conditions share identical founding populations and state sequences), and computes statistical effect sizes and bootstrap confidence intervals.
+* **Locked Experiment Mode:** Designed for reproducible comparisons. Locks parameters during execution, runs multi-trial suites across conditions using paired random seeds (so conditions share identical founding populations and state sequences), and computes statistical effect sizes and bootstrap confidence intervals. Intervals require at least two usable seed pairs or two trials per group.
 
 ---
 
@@ -143,6 +151,8 @@ PALIMPSEST is intentionally scoped as a transparent, lightweight instrument rath
 
 ## Development & Verification
 
+The [guidance audit](GUIDANCE_AUDIT.md) covers 90 passing unit and integration tests and [64 passing Chromium scenarios](verification_evidence/guidance/e2e_report.json).
+
 ```bash
 # Type-check strict TypeScript
 npm run typecheck
@@ -154,10 +164,15 @@ npm test
 npm run test:coverage
 
 # Run automated browser E2E regression suite (requires `npm run preview` running on port 4173)
-npm run test:e2e
+PALIMPSEST_EVIDENCE_DIR="$(mktemp -d)" CHROME_PATH=/usr/bin/chromium npm run test:e2e
 ```
 
+The browser suite uses Python Playwright. Set `CHROME_PATH` to the installed Chromium executable. The example writes a fresh evidence directory and prints its location at completion.
+
 ### Repository Documentation
+
+* [Export data dictionary](DATA_DICTIONARY.md) — JSON provenance, CSV columns, comparison intervals and reconstruction limits.
+* [Guidance audit](GUIDANCE_AUDIT.md) — Source findings, validation and limitations for this revision.
 
 * [`HELP.md`](HELP.md) — Plain-language user guide (mirrored inside the app's Help workspace).
 * [`CHANGELOG.md`](CHANGELOG.md) — Release history and export schema notes.

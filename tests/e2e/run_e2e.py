@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PALIMPSEST — Automated Browser End-to-End Regression Suite (E2E-01 through E2E-36)
+PALIMPSEST — Automated Browser End-to-End Regression Suite (E2E-01 through E2E-64)
 
 Runs genuine user-interface journeys against the production Vite preview build
 in a clean Chromium browser context, asserting actual functional consequences
@@ -21,7 +21,9 @@ from playwright.sync_api import Page, sync_playwright
 
 BASE_URL = os.environ.get("PALIMPSEST_URL", "http://127.0.0.1:4173/")
 CHROME_PATH = os.environ.get("CHROME_PATH", "/usr/bin/google-chrome")
-EVIDENCE_DIR = Path(__file__).resolve().parents[2] / "verification_evidence"
+EVIDENCE_DIR = Path(os.environ.get(
+    "PALIMPSEST_EVIDENCE_DIR", Path(__file__).resolve().parents[2] / "verification_evidence"
+))
 SHOTS_DIR = EVIDENCE_DIR / "screenshots"
 DOWNLOADS_DIR = EVIDENCE_DIR / "downloads"
 
@@ -248,6 +250,11 @@ def main() -> int:
 
         # E2E-10: Restart resets simulation correctly
         def e2e_10() -> str:
+            page.once("dialog", lambda dialog: dialog.dismiss())
+            before_restart = page.locator("#transport-step-curr").inner_text()
+            page.click("#btn-transport-restart")
+            assert page.locator("#transport-step-curr").inner_text() == before_restart
+            page.once("dialog", lambda dialog: dialog.accept())
             page.click("#btn-transport-restart")
             s = wait_step_eq(page, 0)
             assert s == 0
@@ -781,6 +788,7 @@ def main() -> int:
         run_test("E2E-39", "Configuration regime advisories appear live without blocking execution", e2e_39)
 
         def e2e_40() -> str:
+            p5_page.once("dialog", lambda dialog: dialog.accept())
             p5_page.click('button[data-nav="preset:custom_lab"]')
             p5_page.wait_for_selector("#insp-arch-mode")
             p5_page.select_option("#insp-condition", "partial_deletion")
@@ -940,6 +948,158 @@ def main() -> int:
             return "Malicious localStorage entry cleanly dropped on load with 0 <img>, 0 on* attrs, 0 'undefined', 0 errors"
 
         run_test("E2E-44", "Malicious saved-result localStorage entry is dropped without XSS or crash", e2e_44)
+
+        # Audit regressions use a fresh context and exercise the real workflow.
+        guide = browser.new_page(viewport={"width": 1280, "height": 800}, reduced_motion="reduce")
+        guide.set_default_timeout(5000)
+        guide.on("pageerror", lambda exc: page_errors.append(str(exc)))
+        guide.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
+        guide.goto(BASE_URL)
+        guide.press('button[data-nav="preset:custom_lab"]', "Enter")
+        guide.wait_for_selector("#insp-states")
+
+        def check(number, name, action):
+            def verify():
+                assert action(), name
+                return name
+            run_test(f"E2E-{number}", name, verify)
+
+        controls = guide.locator(".settings-group input, .settings-group select")
+        check(45, "All configuration controls have labels", lambda:
+              controls.count() == 21 and controls.evaluate_all("els => els.every(e => e.labels.length === 1 && e.labels[0].innerText.trim())"))
+        check(46, "Help references resolve to guidance", lambda: controls.evaluate_all(
+            """els => els.every(e => e.getAttribute('aria-describedby').split(' ').every(id => document.getElementById(id)?.textContent.trim()))"""))
+
+        summary = guide.locator("#insp-advanced-details summary")
+        def disclosure():
+            summary.press("Space")
+            return guide.locator("#insp-states").is_hidden() and wait_step_eq(guide, 0) == 0
+        check(47, "Space toggles disclosure without starting playback", disclosure)
+
+        def validate_hidden():
+            summary.press("Enter")
+            guide.fill("#insp-states", "99")
+            summary.press("Space")
+            guide.press("#btn-insp-apply", "Enter")
+            return guide.locator("#insp-states:focus[aria-invalid=true]").is_visible() and guide.input_value("#insp-states") == "99"
+        check(48, "Invalid advanced field opens and retains the draft", validate_hidden)
+
+        def preserve():
+            guide.fill("#insp-states", "5")
+            summary.press("Space")
+            summary.press("Enter")
+            return guide.input_value("#insp-states") == "5" and "1 changed" in summary.inner_text()
+        check(49, "Disclosure preserves changes", preserve)
+
+        def conditions():
+            opts = guide.locator("#insp-condition option").evaluate_all("els => els.map(e => e.value)")
+            explanations = set()
+            for value in opts:
+                guide.select_option("#insp-condition", value)
+                explanations.add(guide.inner_text("#insp-condition-desc"))
+            guide.select_option("#insp-condition", "no_archive")
+            return len(explanations) == 6 and all(explanations)
+        check(52, "Each inheritance choice has a distinct explanation", conditions)
+
+        def stress():
+            guide.select_option("#insp-mode", "locked_experiment")
+            guide.fill("#insp-gens", "1")
+            guide.fill("#insp-train", "40")
+            guide.fill("#insp-eval", "40")
+            assert guide.locator('[data-advisory-code="limited_symbols"]').is_visible()
+            guide.press("#btn-insp-apply", "Enter")
+            guide.wait_for_function("() => document.querySelector('#viewport-legend-top').textContent.includes('States (5)')")
+            guide.press("#btn-transport-step", "Enter")
+            return wait_step_eq(guide, 1) == 1
+        check(53, "Valid stress configuration runs after warning", stress)
+
+        def estimates():
+            guide.press("#btn-quick-sender", "Enter")
+            text = guide.inner_text("#inspector-body")
+            guide.press("#btn-clear-selection", "Enter")
+            return "no preference" in text and "Per-choice counts unavailable" in text
+        check(51, "Unexperienced rows show ties and missing counts", estimates)
+
+        def locked():
+            guide.fill("#insp-seed", "9876")
+            return ("Sandbox interventions are disabled" in guide.inner_text("#inspector-body")
+                    and "1988" in guide.inner_text("#transport-exp-sub")
+                    and "9876" in guide.inner_text("#insp-dirty-notice") and not guide.locator("#btn-sb-del").count())
+        check(54, "Locked run keeps applied seed during edits", locked)
+
+        def finish():
+            guide.press("#btn-transport-complete", "Enter")
+            guide.wait_for_selector("#btn-done-json")
+            guide.press('[data-subtab="results"]', "Enter")
+            guide.wait_for_selector("#research-notes")
+            return "20.0%" in guide.inner_text("#research-notes") and wait_step_eq(guide, 40) == 40
+        check(50, "Five targets give a 20 percent chance baseline", finish)
+
+        def metadata():
+            guide.press("#manifest summary", "Enter")
+            return all(v in guide.inner_text("#manifest") for v in ["1988", "locked_experiment", "schema", "interventions", "numStates"])
+        check(55, "Results identify seed, protocol and schema", metadata)
+
+        def measurements():
+            with guide.expect_download() as event:
+                guide.press("#btn-done-json", "Enter")
+            bundle = json.loads(Path(event.value.path()).read_text())
+            score = bundle["generations"][0]["evalAccuracy"]
+            return bundle["seed"] == 1988 and abs(float(guide.locator("#exp-results-summary .metric-tile-value").first.inner_text().rstrip("%")) - score * 100) < 0.051
+        check(57, "Export agrees with displayed test score and applied seed", measurements)
+        check(58, "Single run has a replication caution", lambda: "single run cannot" in guide.inner_text("#research-notes"))
+
+        def alternatives():
+            for chart in ["learning", "generation"]:
+                guide.press(f"#{chart}-data summary", "Enter")
+                assert guide.locator(f"#{chart}-data tbody tr").count() > 0
+            return all(guide.locator("#" + ref).count() == 1 for ref in guide.locator(".chart-canvas").evaluate_all("els => els.map(e => e.getAttribute('aria-describedby'))"))
+        check(59, "Chart alternatives have data rows and valid references", alternatives)
+
+        def replay():
+            guide.press('button[data-nav="preset:first_contact"]', "Enter")
+            wait_step_eq(guide, 0)
+            guide.wait_for_selector("#btn-insp-verify:visible")
+            guide.press("#btn-insp-verify", "Enter")
+            guide.wait_for_selector(".inline-status.ok")
+            return "Replay verified" in guide.inner_text(".inline-status.ok")
+        check(56, "Two fresh scientific replays agree", replay)
+
+        def keyboard():
+            guide.press("#btn-transport-complete", "Enter")
+            guide.wait_for_selector("#btn-done-json")
+            guide.press('[data-subtab="simulation"]', "ArrowRight")
+            assert guide.locator('#subpanel-results').is_visible()
+            assert guide.locator('[data-subtab="results"]:focus').count() == 1
+            with guide.expect_download() as event:
+                guide.press("#btn-done-json", "Enter")
+            return len(json.loads(Path(event.value.path()).read_text())["generations"]) == 1
+        check(60, "Keyboard launch, completion and results navigation", keyboard)
+
+        def library():
+            guide.press('button[data-nav="view:experiments"]', "Enter")
+            cards = guide.locator("#view-experiments .experiment-guide")
+            assert cards.count() == 6
+            for card in cards.all():
+                card.locator("summary").press("Space")
+                assert card.locator("p").count() == 2 and card.locator("p").last.is_visible()
+            return "script-src 'self'" in guide.locator('meta[http-equiv="Content-Security-Policy"]').get_attribute("content")
+        check(61, "All experiment guides expand under production CSP", library)
+        check(62, "Reduced motion removes transitions", lambda: guide.evaluate(
+            "matchMedia('(prefers-reduced-motion: reduce)').matches && getComputedStyle(document.querySelector('.progress-fill')).transitionDuration === '0s'"))
+
+        def narrow():
+            guide.press('button[data-nav="preset:first_contact"]', "Enter")
+            for width in (640, 360, 320):
+                guide.set_viewport_size({"width": width, "height": 700})
+                for selector in ("#btn-transport-play", "#btn-transport-complete", "#transport-speed", "#btn-toggle-right"):
+                    box = guide.locator(selector).bounding_box()
+                    assert box and box["x"] >= 0 and box["x"] + box["width"] <= width + 1, (width, selector, box)
+            return True
+        check(63, "Narrow viewports retain playback and inspector controls", narrow)
+        check(64, "Announce lifecycle without streaming each interaction", lambda:
+              guide.locator('#run-status[role=status]').count() == 1 and guide.locator("#viewport-interaction-pill").get_attribute("aria-live") in (None,"off"))
+        guide.close()
 
         browser.close()
 

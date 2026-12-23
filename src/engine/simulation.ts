@@ -222,6 +222,38 @@ export function diagnoseConfig(config: SimulationConfig): ConfigAdvisory[] {
     });
   }
 
+  if (config.numSymbols < config.numStates) {
+    advisories.push({ code: 'limited_symbols', field: 'numSymbols', severity: 'warning',
+      message: 'Some targets must share a symbol. Perfect one-symbol communication is impossible.' });
+  }
+  if (config.generations === 1 && config.condition !== 'no_archive') {
+    advisories.push({ code: 'no_successor', field: 'generations', severity: 'warning',
+      message: 'Add a second generation to observe inheritance.' });
+  }
+  if (config.condition === 'partial_deletion' && config.archiveDeletionFraction === 1) {
+    advisories.push({ code: 'full_deletion', field: 'archiveDeletionFraction', severity: 'warning',
+      message: 'No records survive complete deletion.' });
+  }
+  if (config.explorationRate >= 0.8 && config.agentArchitecture === 'tabular_q') {
+    advisories.push({ code: 'high_exploration', field: 'explorationRate', severity: 'warning',
+      message: 'At least 80% exploration can obscure a stable strategy during practice.' });
+  }
+  if (config.evaluationStepsPerGen < 100) {
+    advisories.push({ code: 'few_tests', field: 'evaluationStepsPerGen', severity: 'warning',
+      message: 'Fewer than 100 test rounds may give noisy accuracy estimates.' });
+  }
+  if (config.agentArchitecture === 'fixed_optimal_policy') {
+    advisories.push({ code: 'fixed_policy', field: 'agentArchitecture', severity: 'warning',
+      message: 'A predefined strategy tests communication, not learning.' });
+  }
+  if (config.condition === 'direct_state_transfer') {
+    advisories.push({ code: 'direct_copy', field: 'condition', severity: 'warning',
+      message: 'This control copies learned tables and bypasses learning from records.' });
+  }
+  if (config.archiveExposureSteps === 0 && !['no_archive', 'direct_state_transfer'].includes(config.condition)) {
+    advisories.push({ code: 'no_exposure', field: 'archiveExposureSteps', severity: 'warning',
+      message: 'No record updates will be applied.' });
+  }
   return advisories;
 }
 

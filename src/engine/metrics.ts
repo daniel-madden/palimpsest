@@ -700,8 +700,8 @@ export function computePairedContrasts(params: {
           sdDiff,
           seDiff,
           cohensDz,
-          ci95Low: percentileSorted(bootMeans, 0.025),
-          ci95High: percentileSorted(bootMeans, 0.975),
+          ci95Low: n >= 2 ? percentileSorted(bootMeans, 0.025) : null,
+          ci95High: n >= 2 ? percentileSorted(bootMeans, 0.975) : null,
         });
       } else {
         const xs: number[] = [];
@@ -770,8 +770,8 @@ export function computePairedContrasts(params: {
           sdDiff,
           seDiff,
           cohensDz,
-          ci95Low: percentileSorted(bootMeans, 0.025),
-          ci95High: percentileSorted(bootMeans, 0.975),
+          ci95Low: n >= 2 ? percentileSorted(bootMeans, 0.025) : null,
+          ci95High: n >= 2 ? percentileSorted(bootMeans, 0.975) : null,
         });
       }
     }

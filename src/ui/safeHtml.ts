@@ -7,7 +7,10 @@
  * is auditable at the call site.
  */
 
+// Persisted JSON must never qualify as a trusted template fragment.
+const trusted = Symbol('trusted markup');
 export interface SafeHtml {
+  readonly [trusted]: true;
   readonly __safeHtml: string;
 }
 
@@ -15,7 +18,7 @@ export function isSafeHtml(value: unknown): value is SafeHtml {
   return (
     typeof value === 'object' &&
     value !== null &&
-    '__safeHtml' in value &&
+    (value as SafeHtml)[trusted] === true &&
     typeof (value as SafeHtml).__safeHtml === 'string'
   );
 }
@@ -38,7 +41,7 @@ export function escapeHtml(value: unknown): string {
  * inside an `html` template without escaping.
  */
 export function raw(trustedHtml: string): SafeHtml {
-  return { __safeHtml: trustedHtml };
+  return { [trusted]: true, __safeHtml: trustedHtml };
 }
 
 function serializeInterpolation(value: unknown): string {
@@ -60,7 +63,7 @@ export function html(strings: TemplateStringsArray, ...values: unknown[]): SafeH
       out += serializeInterpolation(values[i]);
     }
   }
-  return { __safeHtml: out };
+  return { [trusted]: true, __safeHtml: out };
 }
 
 /** Extract the serialized HTML string from a `SafeHtml` fragment. */

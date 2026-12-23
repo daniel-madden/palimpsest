@@ -1,0 +1,458 @@
+{
+  "baseUrl": "http://127.0.0.1:4173/",
+  "total": 64,
+  "passed": 64,
+  "failed": 0,
+  "consoleErrors": [],
+  "pageErrors": [],
+  "results": [
+    {
+      "id": "E2E-01",
+      "name": "Application loads without unexpected console errors",
+      "status": "PASS",
+      "duration_ms": 1161.7,
+      "detail": "HTTP 200, zero console/page errors, zero horizontal scroll"
+    },
+    {
+      "id": "E2E-02",
+      "name": "Home communicates purpose and provides demo actions",
+      "status": "PASS",
+      "duration_ms": 11.6,
+      "detail": "Purpose heading, Demo A & Demo B actions visible; transport bar hidden on Home"
+    },
+    {
+      "id": "E2E-03",
+      "name": "Launching First Contact initializes actual agents",
+      "status": "PASS",
+      "duration_ms": 633.6,
+      "detail": "Agents initialized before Play: States (4) Senders (1) Receivers (1) Archive (0)"
+    },
+    {
+      "id": "E2E-04",
+      "name": "Three.js viewport renders initialized agents",
+      "status": "PASS",
+      "duration_ms": 290.3,
+      "detail": "WebGL canvas 740x605, rendered 2 agents (1S / 1R)"
+    },
+    {
+      "id": "E2E-05",
+      "name": "Play advances the simulation interaction counter",
+      "status": "PASS",
+      "duration_ms": 1323.2,
+      "detail": "Play advanced interaction counter to step 4"
+    },
+    {
+      "id": "E2E-06",
+      "name": "Simulation events produce visible interface updates",
+      "status": "PASS",
+      "duration_ms": 12.8,
+      "detail": "Interaction pill updated (Interaction #6 \u00b7 G0-S0 sees S0 \u2192 sends \u03b2 \u2192 G0-R0 chooses S2 \u00b7 Mis\u2026), 7 activity log entries"
+    },
+    {
+      "id": "E2E-07",
+      "name": "Pause stops simulation advancement",
+      "status": "PASS",
+      "duration_ms": 808.0,
+      "detail": "Paused cleanly and held steady at step 7 over 550 ms"
+    },
+    {
+      "id": "E2E-08",
+      "name": "Resume continues advancement from paused state",
+      "status": "PASS",
+      "duration_ms": 366.7,
+      "detail": "Resumed cleanly from step 7 to step 9"
+    },
+    {
+      "id": "E2E-09",
+      "name": "Step advances exactly one interaction",
+      "status": "PASS",
+      "duration_ms": 106.8,
+      "detail": "Single step advanced exactly 1 interaction (9 -> 10)"
+    },
+    {
+      "id": "E2E-12",
+      "name": "Selecting an agent displays its actual properties",
+      "status": "PASS",
+      "duration_ms": 511.3,
+      "detail": "Selected G0-S0 (Sender) and G0-R0 (Receiver) with live observed/received telemetry & Q-tables"
+    },
+    {
+      "id": "E2E-10",
+      "name": "Restart resets the simulation correctly",
+      "status": "PASS",
+      "duration_ms": 263.8,
+      "detail": "Restart reset step counter to 0 and restored Ready state"
+    },
+    {
+      "id": "E2E-11",
+      "name": "Playback speed changes do not alter deterministic outcomes",
+      "status": "PASS",
+      "duration_ms": 1145.4,
+      "detail": "Identical frozen accuracy (100.0%) across Max playback vs. Slow+Finish"
+    },
+    {
+      "id": "E2E-15",
+      "name": "Completed experiment produces genuine results",
+      "status": "PASS",
+      "duration_ms": 377.3,
+      "detail": "Completed First Contact results rendered; chart shows 134 distinct pixel colors"
+    },
+    {
+      "id": "E2E-16",
+      "name": "Results charts receive actual experimental data",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "Verified non-blank high-DPI learning & generation charts in #subpanel-results"
+    },
+    {
+      "id": "E2E-18",
+      "name": "Untrained-agent demonstration executes actual learning",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "Verified tabular Q-learning run from step 0 to 400 with frozen evaluation"
+    },
+    {
+      "id": "E2E-17",
+      "name": "Fixed-policy demonstration produces expected behavior",
+      "status": "PASS",
+      "duration_ms": 373.1,
+      "detail": "Fixed-policy positive control achieved 100.0% normal accuracy and labeled clearly as control"
+    },
+    {
+      "id": "E2E-19",
+      "name": "Radio Silence executes communication-ablation comparison",
+      "status": "PASS",
+      "duration_ms": 525.3,
+      "detail": "Radio Silence completed with frozen Normal vs. Ablated comparison callout"
+    },
+    {
+      "id": "E2E-20",
+      "name": "Ancestral Memory executes archive comparison",
+      "status": "PASS",
+      "duration_ms": 491.1,
+      "detail": "Ancestral Memory ran paired 2-trial suite comparing No Archive, Authentic, and Direct Transfer"
+    },
+    {
+      "id": "E2E-21",
+      "name": "Shattered Archives executes archive transformations",
+      "status": "PASS",
+      "duration_ms": 478.5,
+      "detail": "Shattered Archives ran paired comparison across Authentic, Randomized, and Partial Deletion"
+    },
+    {
+      "id": "E2E-22",
+      "name": "All six experimental conditions remain accessible",
+      "status": "PASS",
+      "duration_ms": 470.8,
+      "detail": "All 6 experimental conditions accessible in Custom Laboratory"
+    },
+    {
+      "id": "E2E-14",
+      "name": "Invalid parameter values produce meaningful validation",
+      "status": "PASS",
+      "duration_ms": 101.1,
+      "detail": "Invalid states=99 rejected with inline validation: 'Must be between 2 and 8.'"
+    },
+    {
+      "id": "E2E-13",
+      "name": "Changing experiment parameters updates applied configuration",
+      "status": "PASS",
+      "duration_ms": 322.7,
+      "detail": "Applied custom config (5 states, 5 symbols, 2S/2R, Unrelated, Seed 2026)"
+    },
+    {
+      "id": "E2E-23",
+      "name": "Locked experiments execute correctly",
+      "status": "PASS",
+      "duration_ms": 598.9,
+      "detail": "Locked experiment completed cleanly and blocked sandbox interventions"
+    },
+    {
+      "id": "E2E-24",
+      "name": "Locked experiments prevent unauthorized sandbox interventions",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "Confirmed sandbox intervention controls disabled/omitted in Locked mode"
+    },
+    {
+      "id": "E2E-28",
+      "name": "JSON export produces valid experimental records",
+      "status": "PASS",
+      "duration_ms": 174.6,
+      "detail": "Valid JSON export (265598 bytes, seed=2026, 2 gens, 640 raw obs)"
+    },
+    {
+      "id": "E2E-29",
+      "name": "CSV export produces valid experimental records",
+      "status": "PASS",
+      "duration_ms": 136.4,
+      "detail": "Valid CSV export (3 lines including header + 2 generations)"
+    },
+    {
+      "id": "E2E-33",
+      "name": "Navigation does not unintentionally destroy simulation state",
+      "status": "PASS",
+      "duration_ms": 874.0,
+      "detail": "Navigating to Help and back preserved exact step 3 simulation state"
+    },
+    {
+      "id": "E2E-34",
+      "name": "Repeated playback clicks do not create duplicate loops",
+      "status": "PASS",
+      "duration_ms": 1177.5,
+      "detail": "Rapid Play/Pause toggles kept single loop token and paused cleanly at step 5"
+    },
+    {
+      "id": "E2E-25",
+      "name": "Scientific Self-Tests execute actual checks",
+      "status": "PASS",
+      "duration_ms": 394.5,
+      "detail": "All 12 genuine self-tests (11 engine + 1 live worker round-trip) passed"
+    },
+    {
+      "id": "E2E-26",
+      "name": "Self-test results accurately report execution outcomes",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "All 12 tests reported Observed text, millisecond durations, and Pass badges"
+    },
+    {
+      "id": "E2E-27",
+      "name": "Help opens and matches available functionality",
+      "status": "PASS",
+      "duration_ms": 189.7,
+      "detail": "All 7 Help documentation sections loaded cleanly"
+    },
+    {
+      "id": "E2E-30",
+      "name": "Left panel collapses, expands, and resizes",
+      "status": "PASS",
+      "duration_ms": 1421.8,
+      "detail": "Collapsed left (55px), collapsed right (0px), canvas resized (1040px), dragged left to 275px"
+    },
+    {
+      "id": "E2E-31",
+      "name": "Right panel collapses, expands, and resizes",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "Verified right panel collapse to 0px and clean restore"
+    },
+    {
+      "id": "E2E-32",
+      "name": "Three.js viewport responds correctly to layout changes",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "Confirmed WebGL canvas width tracks center workspace width dynamically"
+    },
+    {
+      "id": "E2E-35",
+      "name": "Worker failures are reported and recovery is available",
+      "status": "PASS",
+      "duration_ms": 748.6,
+      "detail": "Simulated worker exception surfaced visible error banner and recovered cleanly via Restart"
+    },
+    {
+      "id": "E2E-36",
+      "name": "Production build supports complete first-time user journey",
+      "status": "PASS",
+      "duration_ms": 1885.7,
+      "detail": "Fresh clean-storage journey completed demo, persisted result across reload, and reopened saved metrics cleanly"
+    },
+    {
+      "id": "E2E-37",
+      "name": "Blocked Web Worker environment fails over cleanly with working Play and experiments",
+      "status": "PASS",
+      "duration_ms": 1942.8,
+      "detail": "Blocked Web Worker auto-failed over cleanly (Play\u21923, Step\u21924, Completed, Diagnostics=main_thread_fallback)"
+    },
+    {
+      "id": "E2E-38",
+      "name": "Async worker startup failure auto-recovers cleanly via fallback runtime",
+      "status": "PASS",
+      "duration_ms": 1314.9,
+      "detail": "Async worker startup failure auto-recovered via fallback (agents rendered, Play advanced to step 3)"
+    },
+    {
+      "id": "E2E-39",
+      "name": "Configuration regime advisories appear live without blocking execution",
+      "status": "PASS",
+      "duration_ms": 802.1,
+      "detail": "All 4 non-blocking config advisories surfaced (large_state_short_training, high_initial_q, high_learning_rate, tiny_archive_capacity, limited_symbols) and run executed to step 1"
+    },
+    {
+      "id": "E2E-40",
+      "name": "Exposure-mode control (single_pass) applies no-replay budget and exports in CSV",
+      "status": "PASS",
+      "duration_ms": 1107.9,
+      "detail": "single_pass exposure mode applied 100 updates on 50% deleted archive (total steps=500) and exported self-describing CSV"
+    },
+    {
+      "id": "E2E-41",
+      "name": "Suite results display paired contrasts table and export Contrasts CSV",
+      "status": "PASS",
+      "duration_ms": 555.8,
+      "detail": "Paired contrasts table rendered (8 rows) and exported valid Contrasts CSV"
+    },
+    {
+      "id": "E2E-42",
+      "name": "Under-trained regime banner appears when suite convergence falls below 80%",
+      "status": "PASS",
+      "duration_ms": 539.8,
+      "detail": "Under-trained regime banner surfaced on low-convergence suite: Under-trained regime advisory: No Archive (0% converged), Authentic (0% converged), Random..."
+    },
+    {
+      "id": "E2E-43",
+      "name": "Raw observation truncation warning displays next to exports and in diagnostics",
+      "status": "PASS",
+      "duration_ms": 905.7,
+      "detail": "Truncation warning visible next to exports and in diagnostics: Raw observation log truncated at 50,000 entries (2,200 later observations droppe..."
+    },
+    {
+      "id": "E2E-44",
+      "name": "Malicious saved-result localStorage entry is dropped without XSS or crash",
+      "status": "PASS",
+      "duration_ms": 717.8,
+      "detail": "Malicious localStorage entry cleanly dropped on load with 0 <img>, 0 on* attrs, 0 'undefined', 0 errors"
+    },
+    {
+      "id": "E2E-45",
+      "name": "All configuration controls have labels",
+      "status": "PASS",
+      "duration_ms": 21.4,
+      "detail": "All configuration controls have labels"
+    },
+    {
+      "id": "E2E-46",
+      "name": "Help references resolve to guidance",
+      "status": "PASS",
+      "duration_ms": 3.8,
+      "detail": "Help references resolve to guidance"
+    },
+    {
+      "id": "E2E-47",
+      "name": "Space toggles disclosure without starting playback",
+      "status": "PASS",
+      "duration_ms": 24.7,
+      "detail": "Space toggles disclosure without starting playback"
+    },
+    {
+      "id": "E2E-48",
+      "name": "Invalid advanced field opens and retains the draft",
+      "status": "PASS",
+      "duration_ms": 70.6,
+      "detail": "Invalid advanced field opens and retains the draft"
+    },
+    {
+      "id": "E2E-49",
+      "name": "Disclosure preserves changes",
+      "status": "PASS",
+      "duration_ms": 89.3,
+      "detail": "Disclosure preserves changes"
+    },
+    {
+      "id": "E2E-52",
+      "name": "Each inheritance choice has a distinct explanation",
+      "status": "PASS",
+      "duration_ms": 98.7,
+      "detail": "Each inheritance choice has a distinct explanation"
+    },
+    {
+      "id": "E2E-53",
+      "name": "Valid stress configuration runs after warning",
+      "status": "PASS",
+      "duration_ms": 358.8,
+      "detail": "Valid stress configuration runs after warning"
+    },
+    {
+      "id": "E2E-51",
+      "name": "Unexperienced rows show ties and missing counts",
+      "status": "PASS",
+      "duration_ms": 47.7,
+      "detail": "Unexperienced rows show ties and missing counts"
+    },
+    {
+      "id": "E2E-54",
+      "name": "Locked run keeps applied seed during edits",
+      "status": "PASS",
+      "duration_ms": 23.1,
+      "detail": "Locked run keeps applied seed during edits"
+    },
+    {
+      "id": "E2E-50",
+      "name": "Five targets give a 20 percent chance baseline",
+      "status": "PASS",
+      "duration_ms": 164.4,
+      "detail": "Five targets give a 20 percent chance baseline"
+    },
+    {
+      "id": "E2E-55",
+      "name": "Results identify seed, protocol and schema",
+      "status": "PASS",
+      "duration_ms": 29.7,
+      "detail": "Results identify seed, protocol and schema"
+    },
+    {
+      "id": "E2E-57",
+      "name": "Export agrees with displayed test score and applied seed",
+      "status": "PASS",
+      "duration_ms": 72.8,
+      "detail": "Export agrees with displayed test score and applied seed"
+    },
+    {
+      "id": "E2E-58",
+      "name": "Single run has a replication caution",
+      "status": "PASS",
+      "duration_ms": 2.7,
+      "detail": "Single run has a replication caution"
+    },
+    {
+      "id": "E2E-59",
+      "name": "Chart alternatives have data rows and valid references",
+      "status": "PASS",
+      "duration_ms": 37.7,
+      "detail": "Chart alternatives have data rows and valid references"
+    },
+    {
+      "id": "E2E-56",
+      "name": "Two fresh scientific replays agree",
+      "status": "PASS",
+      "duration_ms": 364.1,
+      "detail": "Two fresh scientific replays agree"
+    },
+    {
+      "id": "E2E-60",
+      "name": "Keyboard launch, completion and results navigation",
+      "status": "PASS",
+      "duration_ms": 197.4,
+      "detail": "Keyboard launch, completion and results navigation"
+    },
+    {
+      "id": "E2E-61",
+      "name": "All experiment guides expand under production CSP",
+      "status": "PASS",
+      "duration_ms": 196.6,
+      "detail": "All experiment guides expand under production CSP"
+    },
+    {
+      "id": "E2E-62",
+      "name": "Reduced motion removes transitions",
+      "status": "PASS",
+      "duration_ms": 1.5,
+      "detail": "Reduced motion removes transitions"
+    },
+    {
+      "id": "E2E-63",
+      "name": "Narrow viewports retain playback and inspector controls",
+      "status": "PASS",
+      "duration_ms": 290.6,
+      "detail": "Narrow viewports retain playback and inspector controls"
+    },
+    {
+      "id": "E2E-64",
+      "name": "Announce lifecycle without streaming each interaction",
+      "status": "PASS",
+      "duration_ms": 8.7,
+      "detail": "Announce lifecycle without streaming each interaction"
+    }
+  ]
+}
