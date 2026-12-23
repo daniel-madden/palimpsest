@@ -1,48 +1,140 @@
 # PALIMPSEST
 
-**Can a shared language survive the agents who invented it?**
+**Two populations learned to communicate perfectly. When we paired the senders of one with the receivers of the other, they got every answer wrong.**
 
-PALIMPSEST is a browser-based laboratory for studying how simulated agents learn to communicate. Watch a sender and receiver build a code, then replace the population and test what the next generation can learn from the records left behind.
+That happened in the first trial of a small experiment you can reproduce here. The two populations faced the same four targets and had the same four symbols available. They settled on different conventions.
 
-[Visual walkthrough](docs/walkthrough.md) · [User guide](docs/guide.md) · [Methodology](docs/methodology.md) · [Verification](docs/verification/README.md)
+PALIMPSEST is a browser-based artificial life laboratory built around one question. **If every participant is replaced, can a record of past interactions carry a convention into the next generation?**
 
-![First Contact showing a sender, a receiver, four targets and the live record of their guesses](docs/images/first-contact.png)
+[Try it](#try-it) · [Reproduce the experiment](#reproduce-the-experiment) · [Methods](docs/methodology.md) · [Roadmap](#research-roadmap)
 
-## Run locally
+## What survived the reset?
 
-Use Node.js 24 and npm. The simulation runs in your browser with no backend or API keys.
+In each round, a sender sees a target and sends one symbol. A receiver sees only the delivered symbol and guesses the target. Both earn a reward of one for a correct guess and zero otherwise. Over repeated rounds, each learns which choices tend to pay off.
+
+Here is the most frequent symbol sent for each target in that first trial. Read down any column to follow one convention through population replacement.
+
+| Population | Target 0 | Target 1 | Target 2 | Target 3 | Accuracy with own generation | Accuracy across generations |
+| --- | :---: | :---: | :---: | :---: | ---: | ---: |
+| Founders | δ | α | γ | β | 100% | — |
+| Successors starting from scratch | γ | β | δ | α | 100% | 0% |
+| Successors given the founders’ records | δ | α | γ | β | 100% | 100% |
+
+For the founders, **δ meant target 0**. The successors who started from scratch used it for **target 2**. Every other symbol changed roles too. Testing each population in isolation would have missed the entire difference.
+
+The successors who studied records began with fresh reward tables. They learned from examples left by their predecessors. A separate control copies the learned tables directly. Both routes preserved the code in this trial, so even perfect compatibility alone cannot tell us *how* the convention persisted.
+
+![First Contact showing the targets, sender, receiver and a round-by-round account of their choices](docs/images/first-contact.png)
+
+## Try it
+
+Use Node.js 24 and npm from the repository root. All experiments run locally in the browser. No server account, API key or model download is required.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the address printed by Vite and select **Run the introductory demo**. Pause a round to inspect the sender’s reward estimates, or choose **Finish** to see how accuracy changes when messages are randomized.
+Open the address Vite prints. For a first look, choose **Run the introductory demo**, pause **First Contact**, and select **Sender 0**. Inspect the estimated rewards for each symbol. Then choose **Finish** to compare accuracy with intact and randomized messages.
 
-## Choose an experiment
+[Follow the illustrated walkthrough](docs/walkthrough.md) · [Open the user guide](docs/guide.md)
 
-| Research question | Start here |
+## Reproduce the experiment
+
+1. Open **Ancestral Memory** with its default settings. Choose **Compare Authentic vs. No Archive & Direct Transfer**.
+2. In **Results**, compare **Final Acc** with **Compat (Prev)**. The first measures coordination within the final population. The second tests partners from adjacent generations in both directions, with learning paused.
+3. To inspect the opening example, use trial index `0` (derived seed `3874557823`) and generations `0` and `1`. The [JSON fields](docs/exports.md) to inspect in each trial’s generations are `senderModalSymbols`, `evalAccuracy` and `compatibilityWithPrev`. Symbol indices 0–3 correspond to α, β, γ and δ.
+
+The [preset](src/ui/presets.ts) uses base seed `1988`, three paired trials per condition, three generations, two senders and two receivers. Each generation gets 800 live practice rounds and 300 test rounds per evaluation. The archive holds 200 records and provides 200 updates to each successor population in the records condition. Uniform guessing averages 25%.
+
+### What changes across trials?
+
+These are the means from the default comparison at [revision 5c27e1c](https://github.com/daniel-madden/palimpsest/tree/5c27e1c). Early accuracy covers the first fifth of live practice. Early accuracy and compatibility average over both successor generations within a trial, then over the three trials.
+
+| What successors receive | Early accuracy | Final accuracy | Compatibility with previous generation |
+| --- | ---: | ---: | ---: |
+| No records | 40.4% | 96.0% | 16.4% |
+| Genuine records | 83.1% | 100.0% | 100.0% |
+| Copied reward tables | 83.1% | 100.0% | 100.0% |
+
+The largest difference here is **who can communicate with whom**. By the final test, even the populations without records were usually accurate with their own partners.
+
+Three paired seeds make this a worked example. They give little information about how often the result holds across other populations or learning settings. Hundreds of rounds within one run share a learning history and cannot substitute for independent trials.
+
+<details>
+<summary>Recompute both tables directly from the TypeScript engine</summary>
+
+Run this from the repository root with Node.js 24. The script uses the same preset and simulation code as the browser.
+
+```sh
+node --experimental-strip-types --input-type=module <<'JS'
+import { getPresetById, buildPresetSuiteConfig } from './src/ui/presets.ts'
+import { runLockedExperimentSuite } from './src/engine/simulation.ts'
+
+const preset = getPresetById('ancestral_memory')
+const suite = runLockedExperimentSuite(buildPresetSuiteConfig(preset, preset.config))
+const pct = x => x == null ? '—' : (100 * x).toFixed(1) + '%'
+
+for (const trial of suite.trials.filter(t => t.trialIndex === 0)) {
+  console.log(trial.condition, trial.seed)
+  console.table(trial.generations.slice(0, 2).map(g => ({
+    generation: g.generation,
+    symbols: g.senderModalSymbols.map(i => 'αβγδ'[i] ?? '—').join(' '),
+    accuracy: pct(g.evalAccuracy),
+    compatibility: pct(g.compatibilityWithPrev)
+  })))
+}
+console.table(suite.aggregates.map(a => ({
+  condition: a.condition,
+  early: pct(a.postGenEarlyAccuracyMean),
+  final: pct(a.finalEvalAccuracyMean),
+  compatibility: pct(a.postGenCompatibilityPrevMean)
+})))
+JS
+```
+
+</details>
+
+## What the model lets you ask
+
+| Question | Experiment and interpretation |
 | --- | --- |
-| Can two agents develop a shared code? | **First Contact** |
-| What does a working code look like? | **Known Working Communication** |
-| Does the receiver rely on the message? | **Radio Silence** |
-| Can records pass a convention to a new population? | **Ancestral Memory** |
-| What survives when records are deleted or scrambled? | **Shattered Archives** |
-| How robust is a result across seeds and conditions? | **Custom Laboratory** |
+| Did the agents learn a useful code? | Compare **First Contact** with **Known Working Communication**, where a working strategy is supplied in advance. |
+| Does the receiver use the message? | **Radio Silence** randomizes delivery while holding the learned strategies and target sequence fixed. A loss of accuracy measures reliance on the channel. |
+| Does ancestry matter? | In **Custom Laboratory**, compare genuine records with records from an independently trained population. Faster learning and fidelity to a particular lineage are separate outcomes. |
+| How much history is enough? | In **Shattered Archives**, vary deletion and compare a single pass with repeated study. Replaying a handful of survivors can conceal the effect of losing records. |
 
-In one First Contact run, accuracy reached **100%** with intact messages and **27.5%** with randomized delivery. Random guessing would average 25%. That comparison tests reliance on the message in one run. Studying inheritance requires successor generations and comparisons across seeds.
+The model fixes the roles, shared reward, target set and one-symbol channel. Agents learn a mapping through tabular Q-learning. The decision to communicate, the vocabulary size and the population replacement schedule are supplied by the experimenter. There is no reproduction by fitness, evolving anatomy or compositional grammar. Here, a symbol’s *meaning* is operationally defined by how senders use it and how receivers respond.
 
-[Inspect the results](docs/images/results.png) · [Read the export data dictionary](docs/exports.md)
+[Experimental design and limits](docs/methodology.md) · [Archive transformations](src/engine/archives.ts) · [Metric definitions](src/engine/metrics.ts)
+
+## Project stages
+
+| Stage | What became possible |
+| --- | --- |
+| **0.1.0 · Observe a convention** | Follow individual exchanges in the 3D view, inspect reward tables, replay seeded runs and check the implementation with built-in self-tests. |
+| **0.2.0 · Compare transmission mechanisms** | Separate record loss from replay frequency, pair seeds across conditions, report bootstrap intervals and export trial data. Metrics track which targets were actually observed. |
+| **Current work on main · Inspect the evidence** | Compare applied settings with pending edits, inspect chart values in tables, review trial seeds and distinguish missing estimates from measured zeros. Single-trial contrasts now leave uncertainty intervals unavailable. |
+
+The [verification report](docs/verification/README.md) covers 90 unit and integration tests and 64 browser cases. These check software behavior. The inheritance question remains open across experimental regimes.
+
+## Research roadmap
+
+The first control below is already identified in the [methodology](docs/methodology.md#known-boundaries). The remaining items are proposed studies, with no release dates attached.
+
+1. **Match the amount of practice.** Archive readers get extra updates before live training. Give a fresh population the same number of additional live rounds. If early accuracy catches up but compatibility stays low, extra practice and lineage information explain different parts of the result.
+2. **Find where transmission breaks down.** Vary population size, message capacity and record loss across a wider set of paired seeds. Report failed coordination alongside successful runs. Look for populations that coordinate internally while drifting away from their founders.
+3. **Test the value of particular records.** Compare random deletion with removing examples of rare targets, holding the retained count fixed. Measure which target–symbol associations disappear first and whether later generations recover them.
+
+A useful contribution is a reproducible counterexample. If genuine records speed learning but preserve a different convention, include the source revision, exported configuration, seeds, comparison condition and per-generation results.
 
 ## Development
 
 | Command | Purpose |
 | --- | --- |
 | `npm test` | Run engine and application tests |
-| `npm run build` | Type-check and create the production bundle in `dist/` |
+| `npm run build` | Type-check and build the production bundle |
 | `npm run preview` | Serve the production build locally |
 | `npm run test:e2e` | Run the [Chromium workflow](docs/README.md#browser-tests) against the preview |
 
-The [documentation index](docs/README.md) maps the source code, research guides, and test reports.
-
-[Changelog](CHANGELOG.md) · [Apache License 2.0](LICENSE)
+[Documentation and source map](docs/README.md) · [Changelog](CHANGELOG.md) · [Apache License 2.0](LICENSE)
