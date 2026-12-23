@@ -2005,8 +2005,8 @@ function renderInspector(forceRebuild = false): void {
         <div class="inspector-subsection">
           <div class="subsection-title">Standalone guide</div>
           <p class="inspector-copy">
-            This guide is also available in the repository as <code>HELP.md</code>, alongside the full
-            methodology in <code>README.md</code>.
+            This guide is also available in the repository as <code>docs/guide.md</code>, alongside the full
+            methodology in <code>docs/methodology.md</code>.
           </p>
         </div>
       `,

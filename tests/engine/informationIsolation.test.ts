@@ -7,7 +7,7 @@ import {
   SeededPRNG,
   SenderAgent,
   type SimulationConfig,
-} from '../src/engine/index.ts';
+} from '../../src/engine/index.ts';
 
 describe('Information isolation & communication channel ablation', () => {
   it('collapses high-accuracy trained populations to chance baseline under channel ablation', () => {

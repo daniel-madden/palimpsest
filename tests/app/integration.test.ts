@@ -3,8 +3,8 @@ import {
   DEFAULT_CONFIG,
   PalimpsestSimulation,
   validateConfig,
-} from '../src/engine/index.ts';
-import { EXPERIMENT_PRESETS, interpretCompletedRun } from '../src/ui/presets.ts';
+} from '../../src/engine/index.ts';
+import { EXPERIMENT_PRESETS, interpretCompletedRun } from '../../src/ui/presets.ts';
 
 describe('Integration: config validation, observational telemetry, and preset validity', () => {
   it('rejects out-of-range configuration values with per-field diagnostic messages', () => {
@@ -66,8 +66,8 @@ describe('Integration: config validation, observational telemetry, and preset va
   });
 
   it('executes full SimRuntime message protocol cleanly for worker and fallback modes', async () => {
-    const { SimRuntime } = await import('../src/worker/simRuntime.ts');
-    const received: import('../src/worker/protocol.ts').WorkerToMainMessage[] = [];
+    const { SimRuntime } = await import('../../src/worker/simRuntime.ts');
+    const received: import('../../src/worker/protocol.ts').WorkerToMainMessage[] = [];
     const runtime = new SimRuntime((msg) => received.push(msg));
     runtime.emitReady();
     runtime.handleMessage({ type: 'PING', requestId: 42 });

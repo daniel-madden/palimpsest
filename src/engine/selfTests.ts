@@ -2,7 +2,7 @@
  * PALIMPSEST — Shared Browser & Node Scientific Self-Test Suite
  *
  * Executes genuine simulation engine checks to verify software implementation
- * invariants. Shared directly with Vitest (tests/selfTests.test.ts) so browser
+ * invariants. Shared directly with Vitest (tests/engine/selfTests.test.ts) so browser
  * verification never diverges from automated development tests.
  *
  * Note: Passing software self-tests establishes evidence about implementation

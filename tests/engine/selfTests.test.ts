@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runAllSelfTests, SELF_TEST_DEFINITIONS } from '../src/engine/selfTests.ts';
+import { runAllSelfTests, SELF_TEST_DEFINITIONS } from '../../src/engine/selfTests.ts';
 
 describe('Shared browser scientific self-tests', () => {
   it('executes all 9 genuine verification routines and passes every invariant', () => {

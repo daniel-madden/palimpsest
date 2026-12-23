@@ -6,7 +6,7 @@ import {
   PalimpsestSimulation,
   SeededPRNG,
   type SimulationConfig,
-} from '../src/engine/index.ts';
+} from '../../src/engine/index.ts';
 
 describe('Expected chance performance & positive controls', () => {
   it('evaluates untrained fresh agents at expected chance baseline 1/|S|', () => {

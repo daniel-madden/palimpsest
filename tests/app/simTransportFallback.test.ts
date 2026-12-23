@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_CONFIG } from '../src/engine/types.ts';
-import type { MainToWorkerMessage, WorkerToMainMessage } from '../src/worker/protocol.ts';
-import { SimulationTransport } from '../src/worker/simTransport.ts';
+import { DEFAULT_CONFIG } from '../../src/engine/types.ts';
+import type { MainToWorkerMessage, WorkerToMainMessage } from '../../src/worker/protocol.ts';
+import { SimulationTransport } from '../../src/worker/simTransport.ts';
 
 // Stub Vite's `?worker&inline` virtual import so Vitest can load simTransport in Node.
-vi.mock('../src/worker/simWorker.ts?worker&inline', () => ({
+vi.mock('../../src/worker/simWorker.ts?worker&inline', () => ({
   default: class DummyInlineWorker {
     constructor() {
       throw new Error('Default inline worker should not be invoked directly in stubbed tests');

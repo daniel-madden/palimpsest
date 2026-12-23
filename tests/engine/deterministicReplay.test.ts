@@ -6,7 +6,7 @@ import {
   runLockedExperimentSuite,
   verifyDeterministicReplay,
   type SimulationConfig,
-} from '../src/engine/index.ts';
+} from '../../src/engine/index.ts';
 
 const FAST_CONFIG: SimulationConfig = {
   ...DEFAULT_CONFIG,

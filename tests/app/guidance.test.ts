@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_CONDITIONS, DEFAULT_CONFIG, type SignalVisualEvent } from '../src/engine/types.ts';
-import { diagnoseConfig, validateConfig, runLockedExperimentSuite } from '../src/engine/simulation.ts';
-import { controls, changes } from '../src/ui/controlRegistry.ts';
-import { conditions, fields } from '../src/ui/configuration.ts';
-import { accuracy, interaction, preference } from '../src/ui/interpretation.ts';
-import { html, renderHtml } from '../src/ui/safeHtml.ts';
+import { ALL_CONDITIONS, DEFAULT_CONFIG, type SignalVisualEvent } from '../../src/engine/types.ts';
+import { diagnoseConfig, validateConfig, runLockedExperimentSuite } from '../../src/engine/simulation.ts';
+import { controls, changes } from '../../src/ui/controlRegistry.ts';
+import { conditions, fields } from '../../src/ui/configuration.ts';
+import { accuracy, interaction, preference } from '../../src/ui/interpretation.ts';
+import { html, renderHtml } from '../../src/ui/safeHtml.ts';
 
 describe('experiment guidance', () => {
   it('covers configurable keys and both comparison settings exactly once', () => {

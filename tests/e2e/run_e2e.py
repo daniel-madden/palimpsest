@@ -22,7 +22,7 @@ from playwright.sync_api import Page, sync_playwright
 BASE_URL = os.environ.get("PALIMPSEST_URL", "http://127.0.0.1:4173/")
 CHROME_PATH = os.environ.get("CHROME_PATH", "/usr/bin/google-chrome")
 EVIDENCE_DIR = Path(os.environ.get(
-    "PALIMPSEST_EVIDENCE_DIR", Path(__file__).resolve().parents[2] / "verification_evidence"
+    "PALIMPSEST_EVIDENCE_DIR", Path(__file__).resolve().parents[2] / "test-results" / "e2e"
 ))
 SHOTS_DIR = EVIDENCE_DIR / "screenshots"
 DOWNLOADS_DIR = EVIDENCE_DIR / "downloads"

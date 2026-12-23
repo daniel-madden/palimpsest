@@ -17,7 +17,7 @@ Each row describes one generation of one trial. If suite trials are present, row
 
 | CSV fields | Meaning |
 | --- | --- |
-| `condition`, `agent_architecture`, `mode` | Inheritance rule, decision strategy and protocol. The six condition identifiers appear in the [guide](HELP.md). |
+| `condition`, `agent_architecture`, `mode` | Inheritance rule, decision strategy and protocol. The six condition identifiers appear in the [guide](guide.md). |
 | `trial_index`, `seed`, `generation` | Zero-based trial and population indices, with the actual run seed. The founder is generation zero. |
 | `paired_seeds`, `suite_base_seed` | Trial matching and seed derivation for suites. Blank for single runs. |
 | `num_states`, `num_symbols`, `num_senders`, `num_receivers` | Target and message vocabulary sizes and participant counts. |

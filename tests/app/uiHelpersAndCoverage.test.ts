@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { computePairedContrasts } from '../src/engine/metrics.ts';
-import { SeededPRNG } from '../src/engine/prng.ts';
-import { PalimpsestSimulation, runLockedExperimentSuite } from '../src/engine/simulation.ts';
-import { DEFAULT_CONFIG, type SimulationConfig } from '../src/engine/types.ts';
+import { computePairedContrasts } from '../../src/engine/metrics.ts';
+import { SeededPRNG } from '../../src/engine/prng.ts';
+import { PalimpsestSimulation, runLockedExperimentSuite } from '../../src/engine/simulation.ts';
+import { DEFAULT_CONFIG, type SimulationConfig } from '../../src/engine/types.ts';
 import {
   renderAgentInspectorHTML,
   renderAgentInspectorPanel,
@@ -11,15 +11,15 @@ import {
   renderInteractionInspectorHTML,
   renderMatrixTable,
   renderSymbolMeaningPanel,
-} from '../src/ui/inspector.ts';
+} from '../../src/ui/inspector.ts';
 import {
   buildPresetSuiteConfig,
   EXPERIMENT_PRESETS,
   getPresetById,
   interpretCompletedRun,
   type PresetId,
-} from '../src/ui/presets.ts';
-import { ResultsStore, type SavedResultEntry } from '../src/ui/resultsStore.ts';
+} from '../../src/ui/presets.ts';
+import { ResultsStore, type SavedResultEntry } from '../../src/ui/resultsStore.ts';
 
 describe('Phase 5 — Engine edge coverage (PRNG, contrasts)', () => {
   it('handles SeededPRNG edge inputs and deterministicArgmax', () => {

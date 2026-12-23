@@ -70,7 +70,7 @@ Use Tab to reach controls and Enter or Space to expand a section. Left and right
 - **Learning Efficiency:** Training AUC, Early 20% accuracy, and steps to criterion.
 - **Persistence & Exports:** Up to 25 completed run summaries persist locally in browser `localStorage` under **Results** (where you can reopen saved metrics or compare runs side by side). Export the original JSON before leaving the run if you need raw records. At most 50,000 observations are retained. Reopened summaries omit the raw log.
 
-Open **Results → Reproduce this run** to see the applied configuration, execution details and intervention history. **Verify Replay** compares two fresh executions. Use the [data dictionary](DATA_DICTIONARY.md) to reconstruct comparisons, interpret missing values and distinguish percentage points from percentages.
+Open **Results → Reproduce this run** to see the applied configuration, execution details and intervention history. **Verify Replay** compares two fresh executions. Use the [data dictionary](exports.md) to reconstruct comparisons, interpret missing values and distinguish percentage points from percentages.
 
 > **Proportionate Interpretation:** Single-trial runs ($N = 1$) cannot establish statistical significance. Use locked multi-trial suites for Mean ± 1 SD summaries.
 

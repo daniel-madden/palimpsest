@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { exportContrastsToCSV, exportMetricsToCSV } from '../src/engine/observer.ts';
-import { PalimpsestSimulation, runLockedExperimentSuite } from '../src/engine/simulation.ts';
-import { DEFAULT_CONFIG, type SimulationConfig } from '../src/engine/types.ts';
-import { ResultsStore, type SavedResultEntry } from '../src/ui/resultsStore.ts';
+import { exportContrastsToCSV, exportMetricsToCSV } from '../../src/engine/observer.ts';
+import { PalimpsestSimulation, runLockedExperimentSuite } from '../../src/engine/simulation.ts';
+import { DEFAULT_CONFIG, type SimulationConfig } from '../../src/engine/types.ts';
+import { ResultsStore, type SavedResultEntry } from '../../src/ui/resultsStore.ts';
 
 function parseCsvLine(line: string): string[] {
   const cells: string[] = [];

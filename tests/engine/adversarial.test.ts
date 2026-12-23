@@ -29,10 +29,10 @@ import {
   validateConfig,
   type ArchiveRecord,
   type SimulationConfig,
-} from '../src/engine/index.ts';
-import { EXPERIMENT_PRESETS, buildPresetSuiteConfig, interpretCompletedRun } from '../src/ui/presets.ts';
-import { SimRuntime } from '../src/worker/simRuntime.ts';
-import type { WorkerToMainMessage } from '../src/worker/protocol.ts';
+} from '../../src/engine/index.ts';
+import { EXPERIMENT_PRESETS, buildPresetSuiteConfig, interpretCompletedRun } from '../../src/ui/presets.ts';
+import { SimRuntime } from '../../src/worker/simRuntime.ts';
+import type { WorkerToMainMessage } from '../../src/worker/protocol.ts';
 
 describe('Adversarial: Configuration validation & boundary enforcement', () => {
   it('rejects seeds exceeding uint32 range, floats, NaN, Infinity, and invalid enums', () => {
@@ -446,7 +446,7 @@ describe('Adversarial: SimRuntime rapid state-machine chaos & suite determinism'
 
 describe('Adversarial: Storage schema validation, XSS escaping & Archive inspector accuracy', () => {
   it('escapes HTML injection payloads and rejects corrupted localStorage result entries', async () => {
-    const { escapeHtml, isValidSavedResultEntry } = await import('../src/ui/resultsStore.ts');
+    const { escapeHtml, isValidSavedResultEntry } = await import('../../src/ui/resultsStore.ts');
 
     const payload = `<img src=x onerror="alert('xss')">&`;
     const escaped = escapeHtml(payload);
@@ -475,7 +475,7 @@ describe('Adversarial: Storage schema validation, XSS escaping & Archive inspect
   });
 
   it('reports accurate archive origin metadata for unrelated_archive and direct_state_transfer', async () => {
-    const { renderArchiveInspectorHTML } = await import('../src/ui/inspector.ts');
+    const { renderArchiveInspectorHTML } = await import('../../src/ui/inspector.ts');
 
     const unrelatedSim = new PalimpsestSimulation({
       ...DEFAULT_CONFIG,

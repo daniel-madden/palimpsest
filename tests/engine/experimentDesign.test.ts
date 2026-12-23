@@ -4,21 +4,21 @@ import {
   computeConvergenceThreshold,
   computePairedContrasts,
   isConverged,
-} from '../src/engine/metrics.ts';
-import { exportContrastsToCSV } from '../src/engine/observer.ts';
+} from '../../src/engine/metrics.ts';
+import { exportContrastsToCSV } from '../../src/engine/observer.ts';
 import {
   ConfigValidationError,
   diagnoseConfig,
   PalimpsestSimulation,
   runLockedExperimentSuite,
   validateConfig,
-} from '../src/engine/simulation.ts';
+} from '../../src/engine/simulation.ts';
 import {
   DEFAULT_CONFIG,
   type ExperimentTrialResult,
   type GenerationMetrics,
   type SimulationConfig,
-} from '../src/engine/types.ts';
+} from '../../src/engine/types.ts';
 
 function makeStubGen(overrides: Partial<GenerationMetrics>): GenerationMetrics {
   return {

@@ -2,7 +2,7 @@
  * PALIMPSEST — In-App Help & Documentation Content
  *
  * Plain-language explanations first, with expandable technical/mathematical
- * reference blocks derived from README.md.
+ * reference blocks derived from docs/methodology.md.
  */
 
 export interface HelpSection {

@@ -3,7 +3,7 @@ import {
   DEFAULT_CONFIG,
   PalimpsestSimulation,
   type SimulationConfig,
-} from '../src/engine/index.ts';
+} from '../../src/engine/index.ts';
 
 describe('Population replacement, learned-state reset, and direct state transfer', () => {
   it('completely resets all sender and receiver Q-tables on generational turnover under no_archive', () => {

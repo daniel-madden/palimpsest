@@ -73,7 +73,7 @@ Executed genuinely inside the browser Web Worker (`src/engine/selfTests.ts`) plu
 
 ## 4. Automated Browser End-to-End Regression Results (44/44 Passed)
 
-Full machine-readable JSON log saved at `verification_evidence/e2e_report.json` (served from production `dist/` with build-time CSP `default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; connect-src 'self'`).
+Full machine-readable JSON log saved at `e2e_report.json` (served from production `dist/` with build-time CSP `default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; connect-src 'self'`).
 
 - **E2E-01..E2E-04 (Load, Home, Init, WebGL):** HTTP 200, zero console/page errors, zero horizontal scroll, active WebGL canvas rendering `2` initialized agents (`1S / 1R`) and `4` target states before Play.
 - **E2E-05..E2E-12 (Playback, Speed Determinism, Agent Inspection):** Play, Pause (held steady over 550 ms), Resume, single Step, Restart (`→ 0`), identical `100.0%` frozen outcome across `Max` vs. `Slow + Finish`, and Sender/Receiver selection showing live observed/received telemetry & Q-tables.
@@ -92,7 +92,7 @@ Full machine-readable JSON log saved at `verification_evidence/e2e_report.json` 
 
 ## 5. Captured Visual Verification Evidence
 
-Stored in `verification_evidence/screenshots/`:
+Stored in `screenshots/`:
 
 1. `01_home_welcome.png` — Initial Home workspace
 2. `02_demo_initialized_agents.png` — First Contact initialized with visible agents before Play
@@ -110,7 +110,7 @@ Stored in `verification_evidence/screenshots/`:
 14. `14_smaller_screen_layout.png` — Responsive 768×900 layout
 15. `15_handled_error_state.png` — Handled worker error banner with visible recovery action
 
-Verified export downloads are retained in `verification_evidence/downloads/`.
+Verified export downloads are retained in `downloads/`.
 
 ---
 

@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { PalimpsestSimulation } from '../src/engine/simulation.ts';
-import { CONDITION_LABELS, DEFAULT_CONFIG } from '../src/engine/types.ts';
+import { PalimpsestSimulation } from '../../src/engine/simulation.ts';
+import { CONDITION_LABELS, DEFAULT_CONFIG } from '../../src/engine/types.ts';
 import {
   isValidSavedResultEntry,
   ResultsStore,
   type SavedResultEntry,
-} from '../src/ui/resultsStore.ts';
-import { buildResultsLibrarySafeHtml } from '../src/ui/resultsView.ts';
-import { html, raw, renderHtml, safeLabel, setSafeHtml } from '../src/ui/safeHtml.ts';
+} from '../../src/ui/resultsStore.ts';
+import { buildResultsLibrarySafeHtml } from '../../src/ui/resultsView.ts';
+import { html, raw, renderHtml, safeLabel, setSafeHtml } from '../../src/ui/safeHtml.ts';
 
 function makeValidEntry(): SavedResultEntry {
   const sim = new PalimpsestSimulation({

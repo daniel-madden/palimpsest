@@ -10,7 +10,7 @@ import {
   jensenShannonDivergenceBits,
   PalimpsestSimulation,
   shannonEntropyBits,
-} from '../src/engine/index.ts';
+} from '../../src/engine/index.ts';
 
 describe('Mathematical metric calculations', () => {
   it('computes exact Shannon entropy and Jensen-Shannon divergence', () => {

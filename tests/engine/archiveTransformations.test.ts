@@ -9,7 +9,7 @@ import {
   SeededPRNG,
   type ArchiveRecord,
   type SimulationConfig,
-} from '../src/engine/index.ts';
+} from '../../src/engine/index.ts';
 
 function makeBijectiveArchive(count: number, numStates = 4): ArchiveRecord[] {
   const records: ArchiveRecord[] = [];

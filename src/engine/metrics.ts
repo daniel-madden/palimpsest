@@ -2,7 +2,7 @@
  * PALIMPSEST — Scientific Metrics and Statistical Calculations
  *
  * Every metric is pure, deterministic, and mathematically documented.
- * See README.md for formal derivations and methodological limitations.
+ * See docs/methodology.md for formal derivations and methodological limitations.
  */
 
 import { SeededPRNG } from './prng.ts';
