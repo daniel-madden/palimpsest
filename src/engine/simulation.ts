@@ -123,6 +123,10 @@ export const CONFIG_BOUNDS = {
 export function validateConfig(raw: SimulationConfig): ConfigValidationResult {
   const errors: Record<string, string> = {};
 
+  if (typeof raw.recordRawObservations !== 'boolean') {
+    errors.recordRawObservations = 'Recording must be a boolean.';
+  }
+
   // NOTE: Mulberry32 consumes a 32-bit unsigned integer state; reject > 0xFFFFFFFF
   // so accepted seeds are never silently truncated by `>>> 0`.
   if (
@@ -285,7 +289,7 @@ export function sanitizeConfig(raw: SimulationConfig): SimulationConfig {
     archiveLearningRate: clampFloat(raw.archiveLearningRate, 0.005, 1.0),
     explorationRate: clampFloat(raw.explorationRate, 0, 1.0),
     initialQValue: clampFloat(raw.initialQValue, 0, 1.0),
-    recordRawObservations: Boolean(raw.recordRawObservations),
+    recordRawObservations: raw.recordRawObservations === true,
   };
 }
 
@@ -415,6 +419,8 @@ export class PalimpsestSimulation {
   // Active archive delivered to the current generation
   private activeArchive: ArchiveBundle | null = null;
   private archiveExposureIndex = 0;
+  // Deletions can remove already-read records without undoing their updates.
+  private singlePassCursor = 0;
   private shuffledArchiveOrder: number[] = [];
   private exposedArchiveRecordKeys = new Set<string>();
 
@@ -480,11 +486,11 @@ export class PalimpsestSimulation {
   }
 
   public getLastArchivedRecords(): ArchiveRecord[] {
-    return this.currentArchiveBuffer.slice();
+    return structuredClone(this.currentArchiveBuffer);
   }
 
   public getActiveArchive(): ArchiveBundle | null {
-    return this.activeArchive;
+    return structuredClone(this.activeArchive);
   }
 
   public getCompletedGenerations(): GenerationMetrics[] {
@@ -599,6 +605,7 @@ export class PalimpsestSimulation {
    */
   public interveneDeleteArchive(fraction: number): void {
     this.assertSandboxMode('delete_archive');
+    const phase = this.phase;
     const clamped = Math.min(1, Math.max(0, Number.isFinite(fraction) ? fraction : 0));
     const rng = SeededPRNG.fromDerived(
       this.config.seed,
@@ -613,10 +620,24 @@ export class PalimpsestSimulation {
         clamped,
         rng,
       );
-      const newExposureBudget =
-        this.config.archiveExposureMode === 'single_pass'
-          ? Math.min(this.activeArchive.exposureStepBudget, retained.length)
-          : this.activeArchive.exposureStepBudget;
+      let newExposureBudget = this.activeArchive.exposureStepBudget;
+      if (this.config.archiveExposureMode === 'single_pass') {
+        const oldRecords = this.activeArchive.records;
+        const positions = new Map(retained.map((record, i) => [record, i]));
+        const nextOrder: number[] = [];
+        let read = 0;
+        this.shuffledArchiveOrder.forEach((index, i) => {
+          const position = positions.get(oldRecords[index]!);
+          if (position === undefined) return;
+          nextOrder.push(position);
+          if (i < this.singlePassCursor) read++;
+        });
+        this.singlePassCursor = read;
+        this.shuffledArchiveOrder = nextOrder;
+        newExposureBudget = Math.min(newExposureBudget, this.archiveExposureIndex + nextOrder.length - read);
+      } else if (actualDeletionFraction > 0) {
+        this.shuffledArchiveOrder = this.buildArchiveOrder(retained.length);
+      }
       this.activeArchive = {
         ...this.activeArchive,
         retainedRecordCount: retained.length,
@@ -625,7 +646,6 @@ export class PalimpsestSimulation {
         records: retained,
         metadataNote: `${this.activeArchive.metadataNote} [Sandbox deletion ${(actualDeletionFraction * 100).toFixed(0)}%]`,
       };
-      this.shuffledArchiveOrder = this.buildArchiveOrder(retained.length);
       if (retained.length === 0 || this.archiveExposureIndex >= newExposureBudget) {
         // NOTE: Advance generationStartGlobalStep so training learningCurve globalSteps
         // remain strictly monotonic after premature archive exhaustion.
@@ -641,11 +661,11 @@ export class PalimpsestSimulation {
     this.observer.recordIntervention({
       globalStep: this.globalStep,
       generation: this.generation,
-      phase: this.phase,
+      phase,
       action: 'delete_archive_fraction',
       details: {
         requestedFraction: clamped,
-        remainingArchiveBuffer: this.currentArchiveBuffer.length,
+        remainingArchiveBuffer: phase === 'archive_exposure' ? this.activeArchive!.records.length : this.currentArchiveBuffer.length,
       },
     });
   }
@@ -760,12 +780,12 @@ export class PalimpsestSimulation {
         recordSymbolSamples,
         recordRewardSamples,
       },
-      liveLearningCurve: this.liveLearningCurve.slice(),
+      liveLearningCurve: structuredClone(this.liveLearningCurve),
       completedGenerations: this.observer.getCompletedGenerations(),
       genealogy: this.observer.getGenealogy(),
       interventions: this.observer.getInterventions(),
-      recentInteractions: this.recentInteractions.slice(),
-      rawObservationCount: this.observer.getRawObservations().length,
+      recentInteractions: structuredClone(this.recentInteractions),
+      rawObservationCount: this.observer.getRawObservationCount(),
       rawObservationsTruncated: this.observer.isRawObservationsTruncated(),
       rawObservationsDropped: this.observer.getRawObservationsDropped(),
     };
@@ -824,8 +844,9 @@ export class PalimpsestSimulation {
       this.shuffledArchiveOrder = this.buildArchiveOrder(archive.records.length);
     }
 
-    const orderPos = this.archiveExposureIndex % this.shuffledArchiveOrder.length;
-    if (this.archiveExposureIndex > 0 && orderPos === 0) {
+    const singlePass = this.config.archiveExposureMode === 'single_pass';
+    const orderPos = singlePass ? this.singlePassCursor++ : this.archiveExposureIndex % this.shuffledArchiveOrder.length;
+    if (!singlePass && this.archiveExposureIndex > 0 && orderPos === 0) {
       this.shuffledArchiveOrder = this.buildArchiveOrder(archive.records.length);
     }
 
@@ -1254,6 +1275,7 @@ export class PalimpsestSimulation {
     this.generation = nextGen;
     this.generationStep = 0;
     this.archiveExposureIndex = 0;
+    this.singlePassCursor = 0;
     this.exposedArchiveRecordKeys.clear();
     this.currentTrainingRewards = [];
     this.currentArchiveBuffer = [];
@@ -1300,6 +1322,9 @@ export function runLockedExperimentSuite(
   onProgress?: (completedTrials: number, totalTrials: number, label: string) => void,
 ): ExperimentSuiteResult {
   const suiteErrors: Record<string, string> = {};
+  if (typeof suiteConfig.pairedSeeds !== 'boolean') {
+    suiteErrors.pairedSeeds = 'Paired seeds must be a boolean.';
+  }
 
   const baseCheck = validateConfig(suiteConfig.baseConfig);
   if (!baseCheck.valid) {

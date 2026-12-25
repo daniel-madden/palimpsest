@@ -111,7 +111,17 @@ interface ActivityLogItem {
 
 const worker = new SimulationTransport({ readyTimeoutMs: 1200 });
 
-const resultsStore = new ResultsStore();
+const storageNotice = document.createElement('div');
+storageNotice.id = 'storage-notice';
+storageNotice.setAttribute('role', 'alert');
+storageNotice.hidden = true;
+storageNotice.style.cssText = 'position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);z-index:9999;background:#ffe4ae;color:#321d00;padding:12px;border-radius:6px';
+document.body.append(storageNotice);
+const resultsStore = new ResultsStore((message) => {
+  storageNotice.textContent = message;
+  storageNotice.hidden = !message;
+});
+await resultsStore.ready;
 
 // Explicit Lifecycle & Diagnostics State
 let lifecycleState: SimulationLifecycleState = 'initializing';

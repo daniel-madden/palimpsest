@@ -216,6 +216,7 @@ writeFileSync(dir + '/engine.json', JSON.stringify(result, null, 2));
 console.log(result);
 if (
   result.singleton.aggregateSD !== null ||
+  Object.values(result.noPractice).some(value => value !== null) ||
   result.accepted.length ||
   result.failures.length ||
   result.snapshotChangedExport ||

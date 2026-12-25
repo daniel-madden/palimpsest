@@ -307,7 +307,7 @@ describe('Adversarial: Metrics, JSD, Archive & CSV Edge Cases', () => {
     // Learning efficiency on empty reward array
     const emptyEff = computeLearningEfficiency([], 4);
     expect(emptyEff.stepsToCriterion).toBeNull();
-    expect(emptyEff.learningEfficiencyAUC).toBe(0);
+    expect(emptyEff.learningEfficiencyAUC).toBeNull();
   });
 
   it('handles single-record and all-identical-symbol archive randomization & deletion', () => {

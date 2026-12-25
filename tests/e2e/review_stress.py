@@ -31,10 +31,6 @@ def export(page, selector):
     return json.loads(Path(event.value.path()).read_text())
 
 
-def loaded(page):
-    return page.evaluate("JSON.parse(localStorage.getItem('palimpsest.results.v1') || '[]').length")
-
-
 def storage(browser):
     p = start(browser)
     edit(p, suite_trials=25, states=8, symbols=8, gens=20, train=800, eval=20)
@@ -43,17 +39,44 @@ def storage(browser):
     p.click('[data-nav="view:results"]')
     data = export(p, '[data-export-json]')['suiteResult']
     assert len(data['trials']) == 150
-    report['large'] = dict(trials=len(data['trials']), stored=loaded(p),
+    p.wait_for_selector('#storage-notice', state='hidden')
+    report['large'] = dict(trials=len(data['trials']),
                            chars=len(json.dumps(data, separators=(',', ':'))))
-    report['large']['quota'] = p.evaluate("""size => {
-       try {localStorage.setItem('size-test','x'.repeat(size));return 'fits'}
-       catch(e){return e.name}finally{localStorage.removeItem('size-test')}
-    }""", report['large']['chars']) if not loaded(p) else 'stored'
     p.screenshot(path=out/'library.png')
     p.reload()
     p.wait_for_selector('#btn-home-demo')
-    report['large']['reloaded'] = loaded(p)
+    p.click('[data-nav="view:results"]')
+    restored = export(p, '[data-export-json]')['suiteResult']
+    report['large']['reloaded'] = restored == data
+    assert restored == data, 'Restored suite differs from original export'
+    p.click('#btn-top-settings')
+    p.click('#btn-clear-results')
+    p.wait_for_selector('#storage-notice', state='hidden')
+    p.reload()
+    p.wait_for_selector('#btn-home-demo')
+    p.click('[data-nav="view:results"]')
+    assert p.locator('[data-export-json]').count() == 0
     print(report['large'], flush=True)
+    p.close()
+
+
+def denied_storage(browser):
+    p = start(browser)
+    p.evaluate("""() => {
+        const write = Storage.prototype.setItem;
+        Storage.prototype.setItem = function(key, value) {
+            if (key === 'palimpsest.results.v1') throw new DOMException('Full','QuotaExceededError');
+            return write.call(this, key, value);
+        };
+        indexedDB.open = () => { throw new DOMException('Denied', 'SecurityError'); };
+    }""")
+    edit(p, gens=2, train=100, eval=50)
+    p.click('#btn-insp-apply')
+    p.click('#btn-transport-complete')
+    p.wait_for_selector('#storage-notice:has-text("could not be saved")')
+    p.click('[data-nav="view:results"]')
+    assert len(export(p, '[data-export-json]')['generations']) == 2
+    report['denied_storage'] = 'warning and export verified'
     p.close()
 
 
@@ -132,7 +155,7 @@ def turnover(browser):
 with sync_playwright() as api:
     browser=api.chromium.launch(executable_path=os.getenv('CHROME_PATH','/usr/bin/chromium'),
                                 args=['--use-angle=swiftshader','--enable-webgl'])
-    for case in [turnover, storage, invalid, single_pass]:
+    for case in [denied_storage, turnover, storage, invalid, single_pass]:
         try:
             case(browser)
         except Exception as e:

@@ -1,8 +1,18 @@
-# Adversarial research review at ef7d0db
+# Adversarial research review
 
-**Verdict.** Suitable for a scoped replication review using locked runs, saved exports and independent checks. Two reproducible browser failures affect preservation of results and interpretation of single-pass exposure. The application code is unchanged. The production build and all 127 existing automated tests passed. Those checks did not catch the failures below.
+## Regression results
 
-## Findings in order of review priority
+All five defects found at `ef7d0db` now have fixes and repeatable checks. These results apply to new runs. The fixes cannot recover lost data or correct old exports.
+
+1. **Storage.** The Chromium probe compares the complete 150-trial suite before and after a reload. All fields matched for 27,678,709 JSON characters. Oversized libraries move to IndexedDB. Keep the tab open while saving and export a separate copy for long-term use.
+2. **Deletion.** Single-pass exposure preserves the order of unread survivors. Deleting a record after exposure leaves its earlier learning update intact. The original browser case now gives 78 updates from 78 distinct records. Across 500 runs, no records repeated and every deletion logged the phase in which it occurred.
+3. **Validation.** All 434 malformed inputs were rejected, including strings passed as boolean flags.
+4. **Snapshot isolation.** Mutating nested snapshot data, raw observations or archive records returned to a caller leaves subsequent snapshots and exports intact.
+5. **Unavailable measurements.** Sample SD requires two observations. Training mean, early accuracy and normalized AUC require practice. Missing values appear as JSON null and empty CSV fields. Measured zeros remain numeric.
+
+## Original findings at ef7d0db
+
+The original 127 automated tests passed despite these failures. The following observations describe that revision.
 
 1. **Silent loss on reload.** In a fresh Chromium profile, Custom Laboratory with 8 targets, 8 symbols, 20 generations, 800 practice and 20 evaluation rounds, 25 trials per condition and six conditions completed all 150 trials. The library exported them in memory. The compact suite alone occupied 27,678,709 JSON characters. An equal-sized storage probe raised QuotaExceededError. Zero entries remained after reload. ResultsStore.persist retries eight entries then silently ignores failure. A single oversized entry cannot fit by trimming the history. Export before reloading. Mark unsaved results visibly and verify storage success before claiming persistence.
 2. **Single-pass duplicates after deletion.** Start Custom Laboratory with seed 1988, two generations, 100 practice rounds, 50 test rounds, capacity 100 and 100 single-pass updates. Advance to the next generation, step ten times, delete 25% and finish. The browser JSON reports 75 exposures to 68 unique records. The engine regenerates the order including previously read records while retaining the old cursor. In a separate 100-seed engine test with 20 evaluation rounds the 25% deletion repeated records in 100 runs, 50% deletion in 99, and even a 0% deletion in 100. Untouched single passes had zero repeats. Full deletion logged training as the action phase in all 100 cases because it changed phases before logging. Preserve the unread queue and log the pre-action phase. Avoid manual edits during exposure pending correction.
@@ -43,4 +53,4 @@ node tests/engine/convention-pressure.mjs
 python3 -B tests/e2e/review_stress.py
 ```
 
-Run each command separately. The engine contract and browser probes intentionally exit nonzero while the defects reproduce. Evidence goes under test-results/review. The pressure script writes one CSV of training outcomes and one CSV of six-generation histories. Empty code cells indicate unresolved mappings. The browser test uses fresh isolated contexts. Storage quotas vary across browsers.
+Run each command separately. The engine and browser probes exit nonzero if a regression check fails. Evidence goes under test-results/review. The pressure script writes one CSV of training outcomes and one CSV of six-generation histories. Empty code cells indicate unresolved mappings. The browser test uses fresh isolated contexts. Storage quotas vary across browsers.

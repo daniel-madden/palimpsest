@@ -74,9 +74,9 @@ function isValidGenerationMetric(candidate: unknown): boolean {
     isFiniteNum(g.evalSampleCount) &&
     isFiniteNum(g.ablatedAccuracy) &&
     isFiniteNum(g.ablationDelta) &&
-    isFiniteNum(g.trainingMeanAccuracy) &&
-    isFiniteNum(g.earlyTrainingAccuracy) &&
-    isFiniteNum(g.learningEfficiencyAUC) &&
+    isNullableFiniteNum(g.trainingMeanAccuracy) &&
+    isNullableFiniteNum(g.earlyTrainingAccuracy) &&
+    isNullableFiniteNum(g.learningEfficiencyAUC) &&
     isNullableFiniteNum(g.stepsToCriterion) &&
     isFiniteNum(g.mutualInformationBits) &&
     isFiniteNum(g.normalizedMutualInformation) &&
@@ -213,11 +213,40 @@ export function isValidSavedResultEntry(candidate: unknown): candidate is SavedR
   return true;
 }
 
+const DATABASE_MARKER = '{"storage":"indexedDB"}';
+
+// Resolve on transaction commit, since a successful request can still roll back.
+function databaseLibrary(write?: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open(RESULTS_STORAGE_KEY, 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('library');
+    open.onerror = open.onblocked = () => reject(new Error('Library unavailable'));
+    open.onsuccess = () => {
+      const db = open.result;
+      try {
+        const tx = db.transaction('library', write === undefined ? 'readonly' : 'readwrite');
+        const store = tx.objectStore('library');
+        const request = write === undefined ? store.get('entries') : store.put(write, 'entries');
+        tx.oncomplete = () => resolve(request.result);
+        tx.onabort = () => reject(tx.error);
+      } catch (error) {
+        reject(error);
+      } finally {
+        db.close();
+      }
+    };
+  });
+}
+
 export class ResultsStore {
   private entries: SavedResultEntry[] = [];
+  private useDatabase = false;
+  private restoreFailed = false;
+  private pending = Promise.resolve();
+  public readonly ready: Promise<void>;
 
-  constructor() {
-    this.entries = this.load();
+  constructor(private readonly notify: (message: string) => void = () => {}) {
+    this.ready = this.restore();
   }
 
   public list(): readonly SavedResultEntry[] {
@@ -239,11 +268,8 @@ export class ResultsStore {
 
   public clear(): void {
     this.entries = [];
-    try {
-      localStorage.removeItem(RESULTS_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
+    this.restoreFailed = false;
+    this.persist();
   }
 
   public buildExportBundle(entry: SavedResultEntry): ReproducibleExportBundle {
@@ -278,28 +304,45 @@ export class ResultsStore {
     return exportContrastsToCSV(entry.suiteResult);
   }
 
-  private load(): SavedResultEntry[] {
+  private async restore(): Promise<void> {
     try {
-      const raw = localStorage.getItem(RESULTS_STORAGE_KEY);
-      if (!raw) return [];
+      let raw = localStorage.getItem(RESULTS_STORAGE_KEY);
+      if (!raw) return;
+      this.useDatabase = raw === DATABASE_MARKER;
+      if (this.useDatabase) raw = await databaseLibrary();
       const parsed: unknown = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return [];
-      return parsed.filter(isValidSavedResultEntry).slice(0, MAX_STORED_RESULTS);
+      if (!Array.isArray(parsed)) throw new Error('Invalid library');
+      this.entries = parsed.filter(isValidSavedResultEntry).slice(0, MAX_STORED_RESULTS);
     } catch {
-      return [];
+      this.restoreFailed = true;
+      this.notify('Could not load saved results. Export new results before leaving. Reload to retry.');
     }
   }
 
   private persist(): void {
-    try {
-      localStorage.setItem(RESULTS_STORAGE_KEY, JSON.stringify(this.entries));
-    } catch {
+    if (this.restoreFailed) return;
+    const serialized = JSON.stringify(this.entries);
+    if (!this.useDatabase) {
       try {
-        const trimmed = this.entries.slice(0, 8);
-        localStorage.setItem(RESULTS_STORAGE_KEY, JSON.stringify(trimmed));
+        localStorage.setItem(RESULTS_STORAGE_KEY, serialized);
+        this.notify('');
+        return;
       } catch {
-        // Ignore quota exceeded
+        this.useDatabase = true;
       }
     }
+    // Serialize saves and clears. Keep the previous library until migration commits.
+    this.notify('Saving results. Keep this tab open until saving finishes.');
+    const operation = this.pending.then(async () => {
+      await databaseLibrary(serialized);
+      localStorage.setItem(RESULTS_STORAGE_KEY, DATABASE_MARKER);
+    });
+    const finished = operation.then(
+      () => { if (this.pending === finished) this.notify(''); },
+      () => {
+        if (this.pending === finished) this.notify('Changes could not be saved. Export results before leaving.');
+      },
+    );
+    this.pending = finished;
   }
 }

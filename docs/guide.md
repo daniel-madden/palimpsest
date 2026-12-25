@@ -68,7 +68,7 @@ Use Tab to reach controls and Enter or Space to expand a section. Left and right
 - **Ancestral Convention Similarity & Semantic Drift:** Mean base-2 Jensen-Shannon divergence between a generation's symbol-production distribution and its ancestor's without relabeling symbols ($\text{Sim} = 1 - \text{Drift}$).
 - **Cross-Population Compatibility:** Bidirectional frozen coordination accuracy between adjacent (or founding) generations.
 - **Learning Efficiency:** Training AUC, Early 20% accuracy, and steps to criterion.
-- **Persistence & Exports:** Up to 25 completed run summaries persist locally in browser `localStorage` under **Results** (where you can reopen saved metrics or compare runs side by side). Export the original JSON before leaving the run if you need raw records. At most 50,000 observations are retained. Reopened summaries omit the raw log.
+- **Persistence and exports.** The **Results** library keeps up to 25 summaries in this browser. It uses local storage and switches to IndexedDB for large libraries. Wait for the saving notice to disappear before closing the tab. If storage fails, export your results immediately. Export the original JSON before leaving the run if you need raw records. At most 50,000 observations are retained. Reopened summaries omit the raw log.
 
 Open **Results → Reproduce this run** to see the applied configuration, execution details and intervention history. **Verify Replay** compares two fresh executions. Use the [data dictionary](exports.md) to reconstruct comparisons, interpret missing values and distinguish percentage points from percentages.
 

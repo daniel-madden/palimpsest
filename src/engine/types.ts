@@ -319,9 +319,9 @@ export interface GenerationMetrics {
   readonly evalSampleCount: number;
   readonly ablatedAccuracy: number;
   readonly ablationDelta: number;
-  readonly trainingMeanAccuracy: number;
-  readonly earlyTrainingAccuracy: number;
-  readonly learningEfficiencyAUC: number;
+  readonly trainingMeanAccuracy: number | null;
+  readonly earlyTrainingAccuracy: number | null;
+  readonly learningEfficiencyAUC: number | null;
   readonly stepsToCriterion: number | null;
   readonly criterionThreshold: number;
   readonly mutualInformationBits: number;

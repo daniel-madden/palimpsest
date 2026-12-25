@@ -315,9 +315,9 @@ export function computeLearningEfficiency(
   numStates: number,
   rollingWindow = 50,
 ): {
-  trainingMeanAccuracy: number;
-  earlyTrainingAccuracy: number;
-  learningEfficiencyAUC: number;
+  trainingMeanAccuracy: number | null;
+  earlyTrainingAccuracy: number | null;
+  learningEfficiencyAUC: number | null;
   stepsToCriterion: number | null;
   criterionThreshold: number;
 } {
@@ -328,9 +328,9 @@ export function computeLearningEfficiency(
   const n = trainingRewards.length;
   if (n === 0) {
     return {
-      trainingMeanAccuracy: 0,
-      earlyTrainingAccuracy: 0,
-      learningEfficiencyAUC: 0,
+      trainingMeanAccuracy: null,
+      earlyTrainingAccuracy: null,
+      learningEfficiencyAUC: null,
       stepsToCriterion: null,
       criterionThreshold,
     };
@@ -408,11 +408,16 @@ export function buildLearningCurve(
   return points;
 }
 
-/** Mean and sample standard deviation helper (returns 0 SD when n <= 1). */
-export function meanAndSD(values: readonly number[]): { mean: number; sd: number } {
-  if (values.length === 0) return { mean: 0, sd: 0 };
+function observedMean(values: (number | null)[]): number | null {
+  const observed = values.filter((v): v is number => v !== null);
+  return observed.length ? meanAndSD(observed).mean : null;
+}
+
+/** Mean and sample standard deviation helper (SD requires at least two observations). */
+export function meanAndSD(values: readonly number[]): { mean: number | null; sd: number | null } {
+  if (values.length === 0) return { mean: null, sd: null };
   const mean = values.reduce((a, b) => a + b, 0) / values.length;
-  if (values.length === 1) return { mean, sd: 0 };
+  if (values.length === 1) return { mean, sd: null };
   let sumSq = 0;
   for (let i = 0; i < values.length; i++) {
     const d = values[i]! - mean;
@@ -479,14 +484,10 @@ export function aggregateSuiteResults(
       finalNMIs.push(last.normalizedMutualInformation);
 
       const postGens = gens.filter((g) => g.generation >= 1);
-      if (postGens.length > 0) {
-        postGenEarly.push(
-          postGens.reduce((s, g) => s + g.earlyTrainingAccuracy, 0) / postGens.length,
-        );
-        postGenAUC.push(
-          postGens.reduce((s, g) => s + g.learningEfficiencyAUC, 0) / postGens.length,
-        );
-      }
+      const early = observedMean(postGens.map(g => g.earlyTrainingAccuracy));
+      const auc = observedMean(postGens.map(g => g.learningEfficiencyAUC));
+      if (early !== null) postGenEarly.push(early);
+      if (auc !== null) postGenAUC.push(auc);
 
       const compatVals = postGens
         .map((g) => g.compatibilityWithPrev)
@@ -569,10 +570,10 @@ function extractTrialContrastMetric(
   const postGens = gens.filter((g) => g.generation >= 1);
   if (postGens.length === 0) return null;
   if (metric === 'postGenEarlyAccuracy') {
-    return postGens.reduce((s, g) => s + g.earlyTrainingAccuracy, 0) / postGens.length;
+    return observedMean(postGens.map(g => g.earlyTrainingAccuracy));
   }
   if (metric === 'postGenLearningAUC') {
-    return postGens.reduce((s, g) => s + g.learningEfficiencyAUC, 0) / postGens.length;
+    return observedMean(postGens.map(g => g.learningEfficiencyAUC));
   }
   const compatVals = postGens
     .map((g) => g.compatibilityWithPrev)

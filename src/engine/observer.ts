@@ -58,7 +58,7 @@ export class ObservationalSubsystem {
   }
 
   public recordGenerationMetrics(metrics: GenerationMetrics): void {
-    this.completedGenerations.push(metrics);
+    this.completedGenerations.push(structuredClone(metrics));
     const node = this.genealogy.find((g) => g.generation === metrics.generation);
     if (node) {
       const idx = this.genealogy.indexOf(node);
@@ -101,20 +101,24 @@ export class ObservationalSubsystem {
     return record;
   }
 
-  public getRawObservations(): readonly InteractionObservation[] {
-    return this.rawObservations;
+  public getRawObservations(): InteractionObservation[] {
+    return structuredClone(this.rawObservations);
+  }
+
+  public getRawObservationCount(): number {
+    return this.rawObservations.length;
   }
 
   public getCompletedGenerations(): GenerationMetrics[] {
-    return this.completedGenerations.slice();
+    return structuredClone(this.completedGenerations);
   }
 
   public getGenealogy(): GenealogyNode[] {
-    return this.genealogy.slice();
+    return structuredClone(this.genealogy);
   }
 
   public getInterventions(): InterventionRecord[] {
-    return this.interventions.slice();
+    return structuredClone(this.interventions);
   }
 
   public buildExportBundle(params: {
@@ -138,7 +142,7 @@ export class ObservationalSubsystem {
       generations: this.getCompletedGenerations(),
       genealogy: this.getGenealogy(),
       finalAgents: params.finalAgents,
-      rawObservations: this.rawObservations.slice(),
+      rawObservations: this.getRawObservations(),
       rawObservationsTruncated: this.rawObservationsDropped > 0,
       rawObservationsDropped: this.rawObservationsDropped,
       suiteResult: params.suiteResult ?? null,

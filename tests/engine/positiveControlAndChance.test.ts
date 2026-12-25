@@ -88,7 +88,7 @@ describe('Expected chance performance & positive controls', () => {
 
     // Gen 1 early training accuracy & compatibility must be substantially higher under direct transfer
     expect(gensDirect[1]!.earlyTrainingAccuracy).toBeGreaterThan(
-      gensNone[1]!.earlyTrainingAccuracy + 0.15,
+      gensNone[1]!.earlyTrainingAccuracy! + 0.15,
     );
     expect(gensDirect[1]!.compatibilityWithPrev!).toBeGreaterThan(0.75);
     expect(gensDirect[1]!.ancestralSimilarityPrev!).toBeGreaterThan(0.8);
