@@ -46,4 +46,10 @@ In **Custom Laboratory**, use four targets and four symbols, two senders and two
 
 Compare the genuine and unrelated rows. In the [expanded study](verification/scenario-sweep.md), early accuracy was about 82% for both. Compatibility was 100% with genuine records and 21.7% with unrelated records.
 
-**Save each completed custom run as JSON before restarting.** A second run with the same seed, preset, condition and step count can be missing after reload even when you changed the number of targets.
+## Change one part of a history
+
+Choose **Culture Lab → The Museum** and select **Compare branches**. Inspect a checkpoint below the results to see the four site marks. Change the sites selected for removal, keeping the seed fixed, and run again. The Edited row changes while Intact and Restored stay matched. With all four sites cleared, Edited should match Cleared.
+
+![Culture Lab showing the Museum controls and compatibility scores for each branch](images/culture-lab.png)
+
+Choose **Export evidence** before changing studies or reloading. Follow the [audit guide](culture-lab.md) to replay each recorded action and independently check the math.

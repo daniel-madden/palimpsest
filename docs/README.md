@@ -7,6 +7,7 @@
 | Guide | What you’ll find |
 | --- | --- |
 | [Visual walkthrough](walkthrough.md) | Follow a message, compare generations and try unrelated records |
+| [Culture Lab](culture-lab.md) | Compare inheritance, teaching and persistent marks, then verify the exported calculations |
 | [User guide](guide.md) | Controls, keyboard shortcuts, experiment settings and troubleshooting |
 | [Methodology](methodology.md) | Learning rules, inheritance conditions, measurements and limitations |
 | [Export data dictionary](exports.md) | Reproduction steps, JSON provenance, CSV columns and uncertainty estimates |
@@ -45,6 +46,6 @@ The runner writes screenshots, downloads and a JSON report to the ignored `test-
 
 ## Review the evidence
 
-[Learning from strangers](learning-from-strangers.md) explains the findings. The [scenario report](verification/scenario-sweep.md) includes the expanded experiment, replay checks and three reproducible browser issues.
+[Learning from strangers](learning-from-strangers.md) explains the findings. The [scenario report](verification/scenario-sweep.md) includes the expanded experiment, replay checks and three browser regressions since fixed.
 
 The [verification summary](verification/README.md) explains the checks and their limits. The [browser report](verification/browser-report.json) records the reviewed run. The [archive](verification/archive/) preserves earlier audits, acceptance tests and example exports with their original build context.

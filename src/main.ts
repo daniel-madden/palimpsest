@@ -1,3 +1,4 @@
+import { mountCulture } from './ui/culture.ts';
 import { chartTables, researchNotes } from './ui/research.ts';
 import { fields, keys } from './ui/configuration.ts';
 import { changes, controls } from './ui/controlRegistry.ts';
@@ -88,6 +89,7 @@ import { SimulationTransport } from './worker/simTransport.ts';
 
 type WorkspaceView =
   | 'home'
+  | 'culture'
   | 'experiments'
   | 'experiment'
   | 'results'
@@ -204,6 +206,7 @@ const els = {
   resizeRight: byId<HTMLDivElement>('resize-right'),
 
   viewHome: byId<HTMLElement>('view-home'),
+  viewCulture: byId<HTMLElement>('view-culture'),
   viewExperiments: byId<HTMLElement>('view-experiments'),
   viewExperiment: byId<HTMLElement>('view-experiment'),
   viewResults: byId<HTMLElement>('view-results'),
@@ -499,6 +502,7 @@ function renderLeftNavigation(): void {
         <div class="nav-section-label">Workspace</div>
         ${navButton('view:home', 'Home', 'home', activeView === 'home')}
         ${navButton('view:experiments', 'Experiments', 'flask', activeView === 'experiments')}
+        ${navButton('view:culture', 'Culture Lab', 'flask', activeView === 'culture')}
         ${navButton('view:results', 'Results', 'results', activeView === 'results', resultCount > 0 ? String(resultCount) : '')}
         ${navButton('view:help', 'Help', 'help', activeView === 'help')}
       </div>
@@ -552,6 +556,8 @@ function navigateToView(view: WorkspaceView): void {
   }
 
   els.viewHome.hidden = view !== 'home';
+  els.viewCulture.hidden = view !== 'culture';
+  if (view === 'culture') mountCulture(els.viewCulture, triggerDownload);
   els.viewExperiments.hidden = view !== 'experiments';
   els.viewExperiment.hidden = view !== 'experiment';
   els.viewResults.hidden = view !== 'results';
@@ -564,6 +570,7 @@ function navigateToView(view: WorkspaceView): void {
 
   const titles: Record<WorkspaceView, string> = {
     home: 'Welcome',
+    culture: 'Culture Lab',
     experiments: 'Experiments',
     experiment: reopenedSavedEntry
       ? `Saved Result: ${reopenedSavedEntry.experimentName}`
@@ -1614,6 +1621,7 @@ function renderDiagnosticsIfOpen(): void {
 // ==========================================================================
 
 function computeInspectorKey(): string {
+  if (activeView === 'culture') return 'culture';
   if (activeView === 'home') return 'home';
   if (activeView === 'experiments') return 'experiments';
   if (activeView === 'help') return 'help';
@@ -1876,7 +1884,7 @@ function bindConfigurationFormEvents(): void {
 function updateLiveInspectorFields(): void {
   if (!currentSnapshot || !showLiveInspectorUpdates) return;
   const snap = currentSnapshot;
-  const total = computeTotalPlannedSteps(snap.config);
+  const total = snap.isComplete ? snap.globalStep : computeTotalPlannedSteps(snap.config);
   const recent = snap.liveLearningCurve[snap.liveLearningCurve.length - 1];
   const latestGen = snap.completedGenerations[snap.completedGenerations.length - 1];
 
@@ -1959,6 +1967,17 @@ function renderInspector(forceRebuild = false): void {
         </div>
       `,
     );
+    return;
+  }
+
+  if (activeView === 'culture') {
+    els.inspectorKicker.textContent = 'Culture Lab';
+    els.inspectorTitle.textContent = 'Reading the evidence';
+    setSafeHtml(els.inspectorBody, html`
+      <p class="inspector-copy">Each trial trains two senders and two receivers. Every branch starts from that same history with one successor pair.</p>
+      <p class="inspector-copy"><strong>Compatibility</strong> averages both directions of play between founders and successors. Four equally likely targets give a 25% guessing baseline.</p>
+      <p class="inspector-copy"><strong>Within pair</strong> measures how well the successors understand each other after practice. Learning pauses for every test.</p>
+      <p class="inspector-copy">Each test enumerates targets, partners and tied choices. Variation across founding histories remains. Export the evidence before reloading.</p>`);
     return;
   }
 
@@ -2192,7 +2211,7 @@ function renderRunningExperimentInspector(snap: SimulationSnapshot): void {
     snap.phase === 'archive_exposure'
       ? 'Newly reset agents are observing historical archive records before live interaction begins.'
       : snap.config.agentArchitecture === 'fixed_optimal_policy'
-        ? 'Fixed-policy positive control: sender and receiver are exchanging symbols using a predefined bijection.'
+        ? 'Fixed policy uses remainder arithmetic to map targets to symbols and symbols to guesses. Fewer symbols than targets forces collisions.'
         : 'Senders observe target states and transmit discrete symbols; receivers guess the state and both agents update Q-values from match (+1) or mismatch (0) outcomes.';
 
   const sandboxBlock: SafeHtml =
@@ -2543,7 +2562,7 @@ function updateTransportBar(): void {
     return;
   }
 
-  const total = computeTotalPlannedSteps(snap.config);
+  const total = snap.isComplete ? snap.globalStep : computeTotalPlannedSteps(snap.config);
   const clampedStep = Math.min(snap.globalStep, total);
   const pct = total > 0 ? Math.min(100, Math.round((clampedStep / total) * 100)) : 0;
 
@@ -2630,6 +2649,7 @@ worker.onmessage = (event: MessageEvent<WorkerToMainMessage>) => {
       isPlaying = msg.isPlaying;
       lastActiveLoopId = msg.activeLoopId;
       currentSnapshot = msg.snapshot;
+      if (!msg.snapshot.isComplete) lastSavedRunKey = '';
 
       if (msg.snapshot.isComplete) {
         lifecycleState = 'completed';

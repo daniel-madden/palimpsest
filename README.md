@@ -111,6 +111,18 @@ The result depends on the setting. With 12 senders and 12 receivers studying gen
 
 [Read the field note](docs/learning-from-strangers.md) · [Inspect the six conditions and reproduce the sweep](docs/verification/scenario-sweep.md)
 
+## Culture Lab
+
+Open **Culture Lab** in the sidebar and choose **Compare branches**. Each trial trains one founding population, changes what its successors inherit and measures compatibility before practice, after practice and after another complete replacement.
+
+| Study | Question |
+| --- | --- |
+| The Daughter | Does pooling several agents’ records help a successor pair recover the code? |
+| The School | Which teaching strategy does a teacher select when each example costs something? |
+| The Museum | Can four persistent marks preserve the code? What happens when you move or erase them? |
+
+The [protocol and audit guide](docs/culture-lab.md) includes the equations, a counterexample to a simple ranking of teaching strategies and commands for independently checking the exported JSON. These studies use small tabular learners and explicit inheritance rules. Export the evidence before changing studies or reloading.
+
 ## What the model lets you ask
 
 | Question | Experiment and interpretation |
@@ -132,9 +144,7 @@ The model fixes the roles, shared reward, target set and one-symbol channel. Age
 | **0.2.0 · Compare transmission mechanisms** | Separate record loss from replay frequency, pair seeds across conditions, report bootstrap intervals and export trial data. Metrics track which targets were actually observed. |
 | **Current work on main · Inspect the evidence** | Compare applied settings with pending edits, inspect chart values in tables, review trial seeds and distinguish missing estimates from measured zeros. Single-trial contrasts now leave uncertainty intervals unavailable. |
 
-The [verification report](docs/verification/README.md) covers 90 unit and integration tests and 64 browser cases. These check software behavior. The [expanded checks](docs/verification/scenario-sweep.md) covered 19 experimental settings and 1,176 replay configurations. Five of eight new Chromium workflows passed. Three exposed issues with autosave, fixed-policy wording and the progress counter after forced turnover.
-
-**Export custom runs as JSON before restarting.** Changing settings while keeping the same seed, preset, condition and step count can leave the new run out of saved Results.
+The [original verification report](docs/verification/README.md) covers 90 unit and integration tests and 64 browser cases. The [expanded checks](docs/verification/scenario-sweep.md) exposed three browser issues. All eight custom scenarios now pass after fixes to autosave, fixed-policy wording and progress after forced turnover. Culture Lab adds 20 automated tests, a [189-design sweep](tests/engine/culture-sweep.mjs) and [browser export checks](tests/e2e/culture.py).
 
 ## Research roadmap
 

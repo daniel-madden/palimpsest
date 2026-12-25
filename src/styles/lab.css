@@ -2250,3 +2250,19 @@ details summary { cursor: pointer; color: var(--text-primary); }
   .preset-grid { grid-template-columns: minmax(0, 1fr); }
   .subtab-btn { padding: 0 7px; }
 }
+
+.culture { padding: clamp(14px, 3vw, 34px); font-size: 14px; }
+.culture p { color: var(--text-secondary); line-height: 1.6; margin: 10px 0 16px; }
+.culture .cl-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 18px 0 12px; }
+.culture .cl-row h3 { margin-right: auto; }
+.culture [aria-pressed="true"] { background: var(--bg-active); color: var(--accent-hover); border-color: var(--accent); }
+.culture .cl-fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(112px,1fr)); margin-bottom: 16px; }
+.culture label { color: var(--text-secondary); font-size: 12px; }
+.culture .ui-input { margin-top: 5px; width: 100%; }
+.culture strong, .culture summary { color: var(--accent-hover); }
+.culture summary { cursor: pointer; margin: 14px 0; }
+.culture .table-scroll { overflow-x: auto; }
+.culture td, .culture th { white-space: nowrap; }
+.culture fieldset { border: 1px solid var(--border-strong); border-radius: 6px; padding: 12px; margin-bottom: 14px; }
+.culture fieldset label { margin-right: 14px; }
+.culture input[type=checkbox] { accent-color: var(--accent); }

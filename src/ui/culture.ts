@@ -1,0 +1,248 @@
+import { defaults, runStudy, type Design, type Study } from '../engine/culture.ts';
+import { html, setSafeHtml } from './safeHtml.ts';
+
+const protocols = {
+  daughter: [
+    'The Daughter',
+    'Can a new pair learn the founders’ code from a few exchanges?',
+    'Compare records involving sender 0 with pooled records and an independent population. Curated records prioritize one success per target. Copied pair takes the first sender and receiver tables directly.',
+  ],
+  school: [
+    'The School',
+    'When is a demonstration worth its cost?',
+    'A teacher learns to skip lessons, sample at random or prioritize successful examples across targets. It trains on 72 separate populations. Matched random spends the same budget as the learned choice.',
+  ],
+  museum: [
+    'The Museum',
+    'Does the location of a persistent mark carry information?',
+    'Each of four sites keeps the last symbol used there. A visitor treats each mark as a successful example. Move the marks, replace them with another population’s marks or restore their locations.',
+  ],
+} as const;
+type Result = ReturnType<typeof runStudy>;
+const pct = (x: number) => (100 * x).toFixed(1) + '%';
+const points = (x: number) => (100 * x).toFixed(1) + ' pp';
+
+function report(result: Result) {
+  const { design: d, summary, instructor, trials } = result;
+  return html` <div class="cl-row">
+      <h3>Compatibility with founders</h3>
+      <button class="btn-secondary" id="cl-export">Export evidence · JSON</button>
+    </div>
+    <p>
+      Seed ${d.seed} · ${trials.length} paired trials · ${d.rounds} founder rounds ·
+      ${pct(trials.reduce((a, t) => a + t.founderAccuracy, 0) / trials.length)} within founders
+    </p>
+    ${instructor
+      ? html`<p>
+            Learned choice <strong>${instructor.choice}</strong>. Net score subtracts ${points(d.cost)}
+            per example from initial compatibility. Training means are separate from the test below.
+          </p>
+          <details>
+            <summary>Teacher training</summary>
+            ${instructor.actions.map(
+              (a, i) =>
+                html`<p>
+                  ${a} · ${instructor.counts[i]} episodes · mean net ${pct(instructor.means[i]!)}
+                </p>`,
+            )}
+          </details>`
+      : ''}
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Branch</th>
+            <th>Examples</th>
+            <th>Initial</th>
+            <th>After 40</th>
+            <th>Within pair</th>
+            <th>Next pair</th>
+            <th>Initial Δ</th>
+            <th>Paired SD</th>
+            ${instructor ? html`<th>Net</th>` : ''}
+          </tr>
+        </thead>
+        <tbody>
+          ${summary.map(
+            (r) =>
+              html`<tr>
+                <td>${r.label}</td>
+                <td>${r.examples.toFixed(1)}</td>
+                <td><strong>${pct(r.before)}</strong></td>
+                <td>${pct(r.after)}</td>
+                <td>${pct(r.internal)}</td>
+                <td>${pct(r.descendant)}</td>
+                <td>${points(r.difference)}</td>
+                <td>${r.sd === null ? '—' : points(r.sd)}</td>
+                ${instructor ? html`<td>${pct(r.utility)}</td>` : ''}
+              </tr>`,
+          )}
+        </tbody>
+      </table>
+    </div>
+    <p>
+      Initial scores follow exposure. After 40 rounds, successors may agree with each other while losing
+      compatibility with founders. Next pair measures compatibility with the original founders after one
+      further replacement using only the last eight practice exchanges. Δ compares initial scores with
+      ${summary[0]!.label}. SD measures spread across paired differences in percentage points and
+      requires two or more trials.
+    </p>
+    <div class="cl-row">
+      <h3>Inspect a checkpoint</h3>
+      <label
+        >Founding history
+        <select id="cl-trial" class="ui-input">
+          ${trials.map((t, i) => html`<option value="${i}">${i + 1} · seed ${t.seed}</option>`)}
+        </select></label
+      >
+    </div>
+    <div id="cl-detail"></div>
+    <details>
+      <summary>How to verify a score</summary>
+      <p>
+        For each target, multiply the probability of sending each symbol by the probability of guessing
+        that target given that symbol. Sum over symbols and average over targets and partner pairs.
+        Compatibility averages both directions. Greedy choices split ties uniformly. Guessing gives 25%.
+      </p>
+      <p>
+        Export before reloading. The file includes both source histories, example choices, frozen
+        policies, practice rounds and scores. Verify it with python3 tests/audit_culture.py FILE.json
+        from the repository.
+      </p>
+    </details>`;
+}
+function checkpoint(result: Result, index: number) {
+  const t = result.trials[index]!;
+  return html`<p>
+      Founders scored ${pct(t.founderAccuracy)} together. Both directions below are measured before
+      practice.
+    </p>
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Branch</th>
+            <th>Founder sends</th>
+            <th>Successor sends</th>
+            <th>After 40</th>
+            ${result.design.study === 'museum' ? html`<th>Sites 0–3</th>` : ''}
+          </tr>
+        </thead>
+        <tbody>
+          ${t.branches.map(
+            (b) =>
+              html`<tr>
+                <td>${b.label}</td>
+                <td>${pct(b.before.forward)}</td>
+                <td>${pct(b.before.reverse)}</td>
+                <td>${pct(b.after.compatibility)}</td>
+                ${b.artifacts
+                  ? html`<td>${b.artifacts.map((x) => (x === null ? '–' : 'αβγδ'[x])).join(' ')}</td>`
+                  : ''}
+              </tr>`,
+          )}
+        </tbody>
+      </table>
+    </div>`;
+}
+export function mountCulture(
+  root: HTMLElement,
+  download: (name: string, body: string, mime: string) => void,
+) {
+  if (root.childElementCount) return;
+  setSafeHtml(
+    root,
+    html`<div class="page-wrap culture">
+      <h2 class="page-title">Culture Lab</h2>
+      <p>
+        Train once per seed. Branch the same founding history and compare what each successor inherits.
+      </p>
+      <div class="cl-row">
+        ${Object.entries(protocols).map(
+          ([id, [title]]) => html`<button class="btn-secondary" data-study="${id}">${title}</button>`,
+        )}
+      </div>
+      <form class="surface-block">
+        <h3></h3>
+        <p></p>
+        <div class="cl-fields">
+          ${(
+            [
+              ['seed', 'Base seed', 1, 4294967295],
+              ['trials', 'Paired trials', 1, 100],
+              ['rounds', 'Founder rounds', 100, 4000],
+              ['budget', 'Example limit', 1, 32],
+              ['cost', 'Cost per example', 0, 1],
+            ] as const
+          ).map(
+            ([key, label, min, max]) =>
+              html` <label
+                >${label}<input
+                  class="ui-input"
+                  type="number"
+                  required
+                  name="${key}"
+                  min="${min}"
+                  max="${max}"
+                  step="${key === 'cost' ? '0.001' : 1}"
+                  value="${defaults[key]}"
+              /></label>`,
+          )}
+        </div>
+        <fieldset hidden>
+          <legend>Edited branch · clear selected sites before exposure</legend>
+          ${[0, 1, 2, 3].map(
+            (i) => html`<label><input type="checkbox" value="${1 << i}" /> Site ${i}</label>`,
+          )}
+        </fieldset>
+        <button class="btn-primary" type="submit">Compare branches</button>
+      </form>
+      <section aria-live="polite" id="cl-output"></section>
+    </div>`,
+  );
+  const form = root.querySelector('form')!;
+  const output = root.querySelector<HTMLElement>('#cl-output')!;
+  const buttons = root.querySelectorAll<HTMLButtonElement>('[data-study]');
+  let study: Study = defaults.study;
+  form.querySelector<HTMLInputElement>('input[type=checkbox]')!.checked = true;
+  function select(id: Study) {
+    form.querySelector('fieldset')!.hidden = id !== 'museum';
+    study = id;
+    buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.study === id)));
+    form.querySelector('h3')!.textContent = protocols[id][1];
+    form.querySelector('p')!.textContent = protocols[id][2];
+    for (const field of form.querySelectorAll('input')) {
+      field.disabled =
+        (field.name === 'cost' && id !== 'school') || (field.name === 'budget' && id === 'museum');
+      field.parentElement!.hidden = field.disabled;
+    }
+    output.replaceChildren();
+  }
+  buttons.forEach((b) => (b.onclick = () => select(b.dataset.study as Study)));
+  select(study);
+  form.oninput = () => output.replaceChildren();
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const design: Design = { ...defaults, study };
+    if (study === 'museum')
+      design.erasedSites = Array.from(form.querySelectorAll<HTMLInputElement>('input:checked')).reduce(
+        (mask, f) => mask | Number(f.value),
+        0,
+      );
+    for (const field of form.querySelectorAll<HTMLInputElement>('input[type=number]:enabled'))
+      design[field.name as Exclude<keyof Design, 'study'>] = field.valueAsNumber;
+    const result = runStudy(design);
+    setSafeHtml(output, report(result));
+    output.querySelector<HTMLButtonElement>('#cl-export')!.onclick = () =>
+      download(
+        'culture-' + study + '-' + design.seed + '.json',
+        JSON.stringify(result),
+        'application/json',
+      );
+    const trial = output.querySelector('select')!;
+    const inspect = () =>
+      setSafeHtml(output.querySelector('#cl-detail')!, checkpoint(result, Number(trial.value)));
+    trial.onchange = inspect;
+    inspect();
+  };
+}

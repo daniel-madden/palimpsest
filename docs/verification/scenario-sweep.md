@@ -2,7 +2,9 @@
 
 At revision ebe0ce6 the Chromium export reproduced all nine means in the README's three-trial comparison to the displayed precision. In the opening no-record example, both generations scored 100% internally and 0% together. Three custom workflows exposed problems.
 
-## What to watch for
+**Follow-up** · All eight [custom scenarios](../../tests/e2e/custom_scenarios.py) now pass. Autosave resets its duplicate guard on an incomplete snapshot, the fixed-policy description explains collisions and completed runs display the observed step count. The findings below describe the original revision.
+
+## Original findings
 
 1. **Export each run before restarting.** In Custom Lab use two generations, 80 practice rounds, 40 evaluation rounds and three targets. Complete, restart, change only targets to five and complete again. The second JSON correctly contains five targets. After reload only the three-target run survives. The autosave key in src/main.ts uses preset, seed, condition and step count, so it misses this change.
 2. **Fixed policy can lose information.** With eight targets and two symbols, step once. The inspector calls the mapping a bijection, which is impossible. The observed 24.45% across 4,000 evaluations is consistent with the 25% expected ceiling under uniform targets.
