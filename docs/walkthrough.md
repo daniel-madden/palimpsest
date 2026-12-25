@@ -2,6 +2,28 @@
 
 Start with one exchange in **First Contact**, then [compare generations](#compare-generations) in **Ancestral Memory**. Both experiments use base seed 1988.
 
+## Explore the isometric view
+
+Open a preset and select **Simulation → Play**. Drag the scene to rotate it, use the mouse wheel to zoom and choose **Reset camera** to return to the isometric angle. **Fullscreen** gives the board more room. Slow playback makes it easier to follow one symbol at a time.
+
+| Fixed-policy control | Radio Silence |
+| --- | --- |
+| ![One sender transmits δ to one receiver, which correctly chooses S3](images/isometric-control.png) | ![Two senders and two receivers in practice with multiple signals in flight](images/isometric-radio.png) |
+| A single pair uses a predefined code. The receiver correctly identifies S3. | Two pairs practice with a working channel. The later evaluation tests what happens when delivery is randomized. |
+
+| Ancestral Memory | Shattered Archives |
+| --- | --- |
+| ![Signals travel from the full 200-record archive to both roles](images/isometric-memory.png) | ![The second generation reads from an archive with 100 records left](images/isometric-shattered.png) |
+| Both roles learn from the archive. This example records a failed guess. | Half the records survive. The remaining examples can be replayed to fill the same update budget. |
+
+To capture the archive views, open **Ancestral Memory** or **Shattered Archives**, advance to the next generation and press **Play** at normal speed. During **Archive read**, the pulses start at the rack. Once practice resumes, they start at the targets. The two presets use different seeds, so the individual outcomes pictured here cannot measure the effect of deletion.
+
+### Scale up to fourteen agents
+
+![Seven senders and seven receivers in the second generation of a custom run](images/isometric-lab.png)
+
+In **Custom Laboratory**, set eight targets, eight symbols, seven senders, seven receivers and ten record updates. Keep the default seed 1988 and capacity of 240. Apply the configuration, advance one generation and play through the ten updates. In the pictured exchange, sender 1 saw S6 and sent ζ. Receiver 0 chose S0.
+
 ## Follow a message
 
 Open **First Contact** from the experiment library and press **Play**. Choose **Slow** or **Step** to follow individual rounds.

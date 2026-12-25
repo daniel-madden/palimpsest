@@ -8,6 +8,10 @@ PALIMPSEST is a browser-based artificial life laboratory built around one questi
 
 [Try it](#try-it) · [Culture Lab](#culture-lab) · [Reproduce the experiment](#reproduce-the-experiment) · [Methods](docs/methodology.md) · [Roadmap](#research-roadmap)
 
+![Isometric view of eight targets, seven senders and seven receivers exchanging symbols beside a 240-record archive](docs/images/isometric-lab.png)
+
+*Custom Laboratory, second generation. Follow the colored shapes on the left to the gold senders, then watch the symbols travel to the teal receivers. The rack at the back holds 240 records from the founders.*
+
 ## What survived the reset?
 
 In each round, a sender sees a target and sends one symbol. A receiver sees only the delivered symbol and guesses the target. Both earn a reward of one for a correct guess and zero otherwise. Over repeated rounds, each learns which choices tend to pay off.
@@ -24,7 +28,21 @@ For the founders, **δ meant target 0**. The successors who started from scratch
 
 The successors who studied records began with fresh reward tables. They learned from examples left by their predecessors. A separate control copies the learned tables directly. Both routes preserved the code in this trial, so even perfect compatibility alone cannot tell us *how* the convention persisted.
 
-![First Contact showing the targets, sender, receiver and a round-by-round account of their choices](docs/images/first-contact.png)
+## Experiments in motion
+
+These frames come from live simulations. Select a scene to see the full-size image and the exchange recorded along its lower edge.
+
+| Fixed-policy control | Radio Silence |
+| --- | --- |
+| ![One sender transmits δ to one receiver, which correctly chooses S3](docs/images/isometric-control.png) | ![Two senders and two receivers in practice with multiple signals in flight](docs/images/isometric-radio.png) |
+| A single pair uses a predefined code. The receiver correctly identifies S3. | Two pairs practice with a working channel. The later evaluation tests what happens when delivery is randomized. |
+
+| Ancestral Memory | Shattered Archives |
+| --- | --- |
+| ![Signals travel from the full 200-record archive to both roles](docs/images/isometric-memory.png) | ![The second generation reads from an archive with 100 records left](docs/images/isometric-shattered.png) |
+| Both roles learn from the archive. This example records a failed guess. | Half the records survive. The remaining examples can be replayed to fill the same update budget. |
+
+[Explore the isometric view](docs/walkthrough.md#explore-the-isometric-view) · [See the full First Contact workspace](docs/images/first-contact.png)
 
 ## Try it
 
