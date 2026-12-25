@@ -1,6 +1,6 @@
 # PALIMPSEST documentation
 
-[Project home](../README.md) · [Changelog](../CHANGELOG.md)
+[Project home](../README.md) · [Changelog](CHANGELOG.md)
 
 ## Run a study
 
@@ -23,6 +23,48 @@ The application starts in [index.html](../index.html) and [src/main.ts](../src/m
 | [Worker](../src/worker/) | Playback, message handling and fallback execution |
 | [Interface](../src/ui/) and [styles](../src/styles/) | Configuration, interpretation, charts, help and saved results |
 | [Visualization](../src/viz/) | Three.js scene and interaction rendering |
+
+## Reproduce a study
+
+Run the [study scripts](../tests/studies/) from the repository root with Node.js 24. They write generated evidence under `test-results/`.
+
+| Script | Question |
+| --- | --- |
+| [Scenario sweep](../tests/studies/scenario-sweep.mjs) | Which inheritance results hold across seeds and settings? |
+| [Convention pressure](../tests/studies/convention-pressure.mjs) | What happens when two equally successful codes compete? |
+| [Culture sweep](../tests/studies/culture-sweep.mjs) | How do sample selection, costs and persistent marks affect successors? |
+| [Intervention sweep](../tests/studies/interventions-sweep.mjs) | How do signals, shared cues and interruptions affect a trained pair? |
+
+### Recompute the opening example
+
+Use Node.js 24 to reproduce [the two codes and the three-trial comparison](../README.md#one-trial-two-perfect-codes). Run in a Bash-compatible terminal from the repository root. This uses the same engine as the browser.
+
+```sh
+node --experimental-strip-types --input-type=module <<'JS'
+import { getPresetById, buildPresetSuiteConfig } from './src/ui/presets.ts'
+import { runLockedExperimentSuite } from './src/engine/simulation.ts'
+
+const preset = getPresetById('ancestral_memory')
+const suite = runLockedExperimentSuite(buildPresetSuiteConfig(preset, preset.config))
+const pct = x => x == null ? '—' : (100 * x).toFixed(1) + '%'
+
+for (const trial of suite.trials.filter(t => t.trialIndex === 0)) {
+  console.log(trial.condition, trial.seed)
+  console.table(trial.generations.slice(0, 2).map(g => ({
+    generation: g.generation,
+    symbols: g.senderModalSymbols.map(i => 'αβγδ'[i] ?? '—').join(' '),
+    accuracy: pct(g.evalAccuracy),
+    compatibility: pct(g.compatibilityWithPrev)
+  })))
+}
+console.table(suite.aggregates.map(a => ({
+  condition: a.condition,
+  early: pct(a.postGenEarlyAccuracyMean),
+  final: pct(a.finalEvalAccuracyMean),
+  compatibility: pct(a.postGenCompatibilityPrevMean)
+})))
+JS
+```
 
 ## Verify a change
 

@@ -64,11 +64,11 @@ From the repository root use Node 24 and Python 3.10 or later. Substitute a down
 npm test
 python3 -B tests/audit_interventions.py FILE.json
 node tests/engine/replay-culture.mjs FILE.json
-node tests/engine/interventions-sweep.mjs --audit
+node tests/studies/interventions-sweep.mjs --audit
 ```
 
 The [Python audit](../tests/audit_interventions.py) rebuilds tables from recorded actions, integrates receiver probabilities and checks the best decoder by enumerating delivered messages. It also verifies matched targets, recovery and summary arithmetic. The [Node replay](../tests/engine/replay-culture.mjs) checks the entire file against a fresh simulation with the exported settings. A consistent replay cannot by itself validate the model.
 
-The [sweep](../tests/engine/interventions-sweep.mjs) uses three base seeds, four initial budgets, two channel widths, the cue study and four interruption lengths. Its 84 designs include 1,680 trial runs with reused seeds. The audit flag checks each design independently. Results go to test-results/interventions/sweep.json.
+The [sweep](../tests/studies/interventions-sweep.mjs) uses three base seeds, four initial budgets, two channel widths, the cue study and four interruption lengths. Its 84 designs include 1,680 trial runs with reused seeds. The audit flag checks each design independently. Results go to test-results/interventions/sweep.json.
 
 With the [production preview](README.md#browser-tests) running, execute `python3 -B tests/e2e/interventions.py`. Four real downloads are checked against displayed cells and replayed. The browser test changes five fields one at a time in each file and requires the arithmetic checker to reject them.

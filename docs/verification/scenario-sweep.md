@@ -44,7 +44,7 @@ From the project root with dependencies installed, use Node 24 and Python with P
 ```sh
 npm run test:coverage
 CHROME_PATH=/usr/bin/chromium npm run test:e2e
-node tests/engine/scenario-sweep.mjs
+node tests/studies/scenario-sweep.mjs
 npm run build
 npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
 ```

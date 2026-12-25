@@ -49,7 +49,7 @@ Run from the repository root with Node 24. For the browser probe follow the [Chr
 ```sh
 npm test
 node tests/engine/review-stress.mjs
-node tests/engine/convention-pressure.mjs
+node tests/studies/convention-pressure.mjs
 python3 -B tests/e2e/review_stress.py
 ```
 

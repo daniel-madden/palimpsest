@@ -14,16 +14,7 @@ PALIMPSEST lets you replace the entire population and repeat the experiment. **C
 
 *Custom Laboratory, generation 1. A sender saw S6 and sent ζ. Its partner guessed S0. The rack holds 240 exchanges from the previous generation.*
 
-## At a glance
-
-| Project guide | Details |
-|---|---|
-| Purpose | Test whether examples can preserve a particular shared code when every participant is replaced. |
-| Field | Artificial life, learning through feedback and the transmission of conventions. |
-| For | Curious readers, students, teachers, researchers and developers. |
-| Project | Independent open-source work by Daniel Madden. [Version 0.2.0 and later work](#project-history-and-current-status). |
-| Platform | Modern browser, Node.js 24 and npm for setup. WebGL for 3D, Web Workers for Culture Lab. |
-| Cost | Free under the [Apache License 2.0](LICENSE). No account, paid service or model download required. |
+Daniel Madden’s independent artificial life project runs locally in a browser. It’s free under the [Apache License 2.0](LICENSE).
 
 ## Start here
 
@@ -42,29 +33,19 @@ PALIMPSEST lets you replace the entire population and repeat the experiment. **C
 
 ## What is PALIMPSEST?
 
-A *palimpsest* is a manuscript whose surface was erased and written on again. Traces of the older writing can remain visible underneath.
-
-Here, small programs called **agents** learn to send and interpret symbols. Most replacements begin with no learned preferences. An **archive** of past exchanges can preserve traces of what worked before.
+A *palimpsest* is a manuscript written over an earlier text. Traces of the old writing remain. Here, the writers are small programs called **agents**. Their learned preferences disappear when they are replaced, but an **archive** of their exchanges can survive.
 
 ### A simple thought experiment
 
-Imagine playing the shape game in two separate rooms. Each group has the same four marks to choose from. Both partners get a point for a correct guess.
+Imagine two rooms playing the shape game. One group uses δ for a circle. The other uses δ for a triangle. Both win every round, yet a partner from the other room would misread the same mark.
 
-One room settles on δ for the circle. The other uses δ for the triangle. Both groups win every round. When they exchange partners, the very same mark leads to a mistake.
+Now replace everyone in the first room. Leave a notebook showing the shape, mark, guess and outcome of past rounds. Then try the other room’s notebook. **Does the history that helps newcomers win also help them communicate with the original players?**
 
-Now replace everyone in the first room. Leave a notebook showing the shape, mark, guess and outcome of earlier rounds. Try again with the other room’s notebook. **Which notebook helps people win, and which helps them communicate with the original players?**
-
-PALIMPSEST tests both outcomes. The analogy stops at the rules. Agents cannot discuss a choice or decide what deserves a place in the notebook.
-
-### Why this project exists
-
-The [two essays behind the project](#references-and-acknowledgments) asked how artificial systems might develop shared symbols, what could survive their disappearance and how an observer could check an interpretation.
-
-The archive gives us a way to change the surviving evidence while keeping the task fixed. For anyone interested in records, education or cultural history, the distinction is familiar. A document may help someone perform a task while leaving the original convention behind.
+That distinction connects the [essays behind PALIMPSEST](#references-and-acknowledgments) to a question about cultural transmission. How much of a convention can an observer recover from records alone?
 
 ## Try it yourself
 
-The [visual tour](docs/walkthrough.md) needs no installation. The repository lists no hosted demo. To run the app locally, follow these steps.
+For a no-install preview, see the [visual tour](docs/walkthrough.md). To run a local copy, follow these steps.
 
 1. Install [Node.js 24](https://nodejs.org/en/download) with npm.
 2. On the repository page, choose **Code → Download ZIP** and extract it, or clone the repository. Open a terminal in the folder containing `package.json`.
@@ -77,11 +58,7 @@ npm run dev
 
 Open the **Local** address printed in the terminal. Leave the terminal open while you use the app. Press **Ctrl+C** there to stop it. [Troubleshooting](docs/guide.md#troubleshooting)
 
-## See it in action
-
-Start with [a message in flight](docs/walkthrough.md#follow-a-message), or try the same steps in your browser.
-
-### Your first experiment
+## Your first experiment
 
 1. On **Home**, choose **Run the introductory demo**. This starts **First Contact** with one sender, one receiver and four possible targets. A uniform random guess succeeds about one time in four.
 2. Select **Slow**, pause with the playback button and choose **Step one interaction**. Open **Activity Feed**. Read one exchange from the target through the symbol to the guess.
@@ -89,85 +66,31 @@ Start with [a message in flight](docs/walkthrough.md#follow-a-message), or try t
 4. Choose **Finish**, then the experiment’s **Results** tab. Compare **Final test · Frozen evaluation accuracy** with **Ablated channel accuracy (random delivery)**. The second test replaces each message with a random symbol. Neither partner learns during either test.
 5. Back on **Home**, choose **Watch fixed-policy control**. This time the code is supplied in advance. Could you tell from the final score alone which pair learned?
 
-![First Contact results showing 100% correct with intact signals, 27.5% with random delivery and a 25% guessing baseline](docs/images/results.png)
+![First Contact in progress with one sender, one receiver and a feed of recent exchanges](docs/images/first-contact.png)
 
-*First Contact, seed 1988. After 400 practice rounds, the pair got 200 of 200 test guesses right. With randomized delivery it got 55 of 200 right. Random replacement can still deliver the original symbol.*
-
-<details>
-<summary>Follow four experiments on the isometric board</summary>
-
-![One fixed-policy sender transmits δ and its receiver chooses S3 correctly](docs/images/isometric-control.png)
-
-*Known Working Communication. A supplied mapping checks whether the channel can carry a working code.*
-
-![Two gold senders and two teal receivers exchanging signals during practice](docs/images/isometric-radio.png)
-
-*Radio Silence. The channel works during practice. The disruption comes during evaluation.*
-
-![Archive rack sending examples to both roles while the displayed exchange ends in a miss](docs/images/isometric-memory.png)
-
-*Ancestral Memory. During archive study, the pulses start at the rack. The 200 records include failures.*
-
-![Shattered Archives with a half-full rack and 100 surviving records](docs/images/isometric-shattered.png)
-
-*Shattered Archives. Replaying survivors can give learners 200 updates from just 100 records. These two screenshots use different seeds. Use a paired comparison to measure deletion’s effect.*
-
-[Camera controls and scene settings](docs/walkthrough.md#explore-the-isometric-view) · [Full workspace](docs/images/first-contact.png) · [Sender inspection](docs/images/sender.png)
-
-</details>
-
-[Back to top](#palimpsest)
+*First Contact, seed 1988. Follow the symbol on the board, then check the guess in the feed. After 400 practice rounds, the pair scored [200 out of 200 with intact messages and 55 out of 200 with random delivery](docs/images/results.png).*
 
 ## How it works
 
-In the main game, the environment draws a target uniformly and selects a sender and receiver. The sender sees the target and chooses one symbol. The receiver sees only the delivered symbol and guesses the target. Both receive 1 for a match or 0 for a miss.
+Each round, the simulator picks a target at random, giving each an equal chance. A sender sees the target and chooses one symbol. A receiver sees only the delivered symbol and guesses the target. Both earn 1 for a match or 0 for a miss.
 
-```mermaid
-flowchart TD
-    A[Hidden target] --> B[Sender chooses a symbol]
-    B --> C[Receiver sees the symbol and guesses]
-    C --> D[Compare guess with target]
-    D --> E[Update both reward tables]
-    D --> F[Keep a record of the exchange]
-    E --> G[Next practice round]
-    F --> H[Selected history for the next generation]
-```
+Each learner keeps a table of estimated rewards. The sender updates the chosen symbol for that target. The receiver updates the chosen guess for that symbol. Both usually pick the highest estimate and occasionally try a random choice. When their choices fit together reliably, they share a **convention**.
 
-*One practice round in the archive condition. The environment scores the guess. The receiver never sees the hidden target when choosing.*
+![Ancestral Memory in progress with signals traveling from the archive rack to both roles](docs/images/isometric-memory.png)
 
-During practice, each learner usually picks a choice with the highest estimated reward and occasionally tries a random one. The sender updates the target–symbol entry. The receiver updates the symbol–guess entry. A **convention** emerges when those choices fit together reliably. A **seed** lets you repeat the random choices for a given setup.
+*Ancestral Memory. The pulses start at the rack during archive study. This generation has 200 examples to learn from, including failed exchanges.*
 
-At the end of practice, the engine pauses learning and random exploration to test the pairings. It then replaces the population if another generation is due. The archive keeps the most recent practice exchanges up to the record limit. Successors can study those records before live practice, start fresh or receive copied tables, depending on the experiment.
+After practice, learning and exploration pause for testing. If another generation is due, the simulator replaces everyone. New agents can start fresh, study recent exchanges before live practice or receive copies of their predecessors’ tables.
 
-<details>
-<summary>Learning rule, information boundaries and measurements</summary>
-
-This is a one-step form of **tabular Q-learning**. The chosen entry moves partway toward the observed reward.
-
-```text
-gap = reward − estimate
-change = rate × gap
-estimate = estimate + change
-```
-
-With an estimate of 0.5, a learning rate of 0.2 and a reward of 1, the new estimate is 0.6. Archive updates have their own learning rate. Each role studies its own inputs and recorded action with the shared reward. The [observer](src/engine/observer.ts) records ground truth separately.
-
-- **Accuracy** counts correct guesses. **Ablation** tests dependence on the channel by randomizing delivery on the same target sequence.
-- **Compatibility** averages frozen tests in both directions across populations. A new sender works with an old receiver, then the roles of the populations reverse.
-- **Normalized mutual information (NMI)** measures association between targets and emitted symbols. A consistent sender can score highly while a receiver guesses poorly.
-- **Drift** measures how symbol choices for a target change across generations. The comparison uses only targets observed in both tests. An unobserved target has modal symbol `-1`.
-
-[Agent updates](src/engine/agents.ts) · [Generation transitions](src/engine/simulation.ts) · [Metric definitions](src/engine/metrics.ts) · [Experimental methodology](docs/methodology.md)
-
-</details>
+[Learning rule](docs/guide.md#understanding-the-simulation) · [What agents can observe](docs/methodology.md) · [More isometric scenes](docs/walkthrough.md#explore-the-isometric-view)
 
 ## Explore the laboratory
 
-Start with **First Contact**. For a question about inheritance, go straight to **Ancestral Memory**. The [preset definitions](src/ui/presets.ts) give the exact starting values.
+Choose a [preset](src/ui/presets.ts) to start with a question, or design your own comparison.
 
 | Experiment | Try this and watch for… |
 |---|---|
-| **First Contact** | Change the seed. Does a different symbol become the favorite for the same target? |
+| **First Contact** | Change the seed, the number that controls the sequence of random choices. Does a different symbol become the favorite for the same target? |
 | **Known Working Communication** | Select **Fixed-Policy Control** in the sidebar. Compare normal and random delivery to check a known code. |
 | **Radio Silence** | Vary practice length. Does high accuracy disappear when delivery is randomized? A large drop suggests reliance on the message. |
 | **Ancestral Memory** | Compare fresh starts, authentic records and copied tables. Look for agreement with earlier partners even when final scores match. |
@@ -178,23 +101,11 @@ Use **Simulation** to watch, **Communication** to inspect symbol use, **Genealog
 
 **Sandbox** allows archive deletion, scrambling and forced turnover during a run. **Locked Experiment** prevents these interventions. A **suite** compares several alternatives. Select **Paired seeds** to start corresponding trials with the same founders.
 
-<details>
-<summary>Six inheritance conditions and two ways to read records</summary>
+In **Custom Laboratory**, **Run 6-Condition Locked Suite** compares no records, genuine records, scrambled symbols, unrelated records, partial deletion and copied tables. Scrambling leaves rewards attached to potentially misleading examples. [Compare all six controls](docs/guide.md#understanding-experiments)
 
-In **Custom Laboratory**, choose **What agents inherit** for a single run or **Run 6-Condition Locked Suite** for the comparison.
+![Shattered Archives in progress with 100 records remaining on the rack](docs/images/isometric-shattered.png)
 
-| Condition | What it tests |
-|---|---|
-| No Archive | Can fresh learners coordinate without inherited examples? |
-| Authentic | Can the previous generation’s actual exchanges carry its code? |
-| Randomized | Shuffling the symbol column leaves rewards attached to potentially misleading examples. This is an active disruption. |
-| Unrelated | Do valid examples from an independently trained population help with this specific lineage? |
-| Partial Del. | How much survives random erasure before study? |
-| Direct Xfer | Copying learned tables bypasses the archive and gives a reference for direct inheritance. |
-
-Under **Record use**, **Fixed updates (replay)** can recycle examples to reach a budget. **Single pass (no replay)** reads each survivor at most once. Check the unique records exposed as well as total updates. [Archive transformations](src/engine/archives.ts) · [Configuration guide](docs/guide.md#set-up-and-run-an-experiment)
-
-</details>
+*Shattered Archives. Half the records survived. Fixed updates can replay the 100 survivors to reach 200 updates. A single pass reads each survivor at most once.*
 
 ### Culture Lab
 
@@ -255,65 +166,22 @@ With 12 senders and 12 receivers sharing 800 rounds, even genuine records yielde
 
 [Read the field note](docs/learning-from-strangers.md) · [Inspect all six conditions](docs/images/paired-study.png) · [Examine a case where genuine records failed](docs/verification/research-stress.md#a-counterexample-to-faithful-inheritance)
 
-<details>
-<summary>Three ways to disrupt a working code in Culture Lab</summary>
+### Three ways to disrupt a working code
 
-These [controlled comparisons](docs/interventions.md) use base seed 1988, 20 paired trials and 800 training rounds per pair. Frozen scores average over possible targets, choices and relevant noise outcomes. **Paired SD** measures variation in the change across trials.
+In these [Culture Lab comparisons](docs/interventions.md), each pair trained for 800 rounds. The scores average 20 paired trials from base seed 1988.
 
-![Third Channel results with intact signals, random marks, random symbols and both randomized](docs/images/channel-results.png)
-
-*The Third Channel.* With four symbols available, randomizing a binary mark cut accuracy from 98.75% to 54.79%. A decoder with perfect knowledge of the sender’s choices could recover 76.25% from the symbol alone. Unfamiliar combinations may account for part of the trained receiver’s loss.
-
-![The Ritual showing accuracy for shared, opposite, independent and reversed cues](docs/images/ritual-results.png)
-
-*The Ritual.* A coin flip selected one of two learned tables. Reversing both cues preserved 99.38% accuracy. Independent cues gave 56.56% and opposite cues 13.75%. The cue carried no target information. The experiment supplied the two-table structure.
-
-![Return to Work comparing the immediate and recovered scores for rest, continued practice, competing work and separate memory](docs/images/resume-results.png)
-
-*Return to Work.* For 200 rounds the rewarded answer shifted to the next target. With shared tables, original-task accuracy fell to 1.25% and recovered to 52.50% after 40 rounds. With separate tables it stayed at 100%. The design explicitly protects the original tables in that branch.
-
-</details>
+- **The Third Channel.** With four symbols, randomizing an extra binary mark cut accuracy from 98.75% to 54.79%. An ideal decoder that knew the sender’s strategy could still recover 76.25% from the symbol alone.
+- **The Ritual.** A coin flip selected one of two learned tables. Reversing both cues preserved 99.38% accuracy. Opposite cues gave 13.75%, even though the coin revealed nothing about the target.
+- **Return to Work.** After 200 rounds of a competing task, accuracy on the original fell to 1.25% and recovered to 52.50% after 40 rounds. Separate tables preserved 100%.
 
 ## Reproduce the experiment
 
 1. Open **Ancestral Memory** with defaults. Choose **Compare Authentic vs. No Archive & Direct Transfer**.
 2. In the experiment’s **Results** tab, find **Multi-trial comparison (Mean ± 1 SD)**. Compare **Final Acc** and **Compat (Prev)**. The ± value gives one sample standard deviation across trials. Expand **Comparison settings and trial seeds**.
 3. In the sidebar’s **Results**, export the suite’s **JSON**. Under `suiteResult.trials`, find trial index 0 for each condition. Check `senderModalSymbols`, `evalAccuracy` and `compatibilityWithPrev` in generations 0 and 1. Symbols 0–3 correspond to α, β, γ and δ.
-4. For the 20-seed comparison, [enter the matched settings in Custom Laboratory](docs/walkthrough.md#try-an-unrelated-archive) or run `node tests/engine/scenario-sweep.mjs`. Inspect `test-results/scenarios/trials.csv` and `profiles.json` in the same folder.
+4. For the 20-seed comparison, [enter the matched settings in Custom Laboratory](docs/walkthrough.md#try-an-unrelated-archive) or run `node tests/studies/scenario-sweep.mjs`. Inspect `test-results/scenarios/trials.csv` and `profiles.json` in the same folder.
 
-<details>
-<summary>Recompute the opening example and three-trial means with Node.js 24</summary>
-
-Run in a Bash-compatible terminal from the repository root. This uses the same engine as the browser.
-
-```sh
-node --experimental-strip-types --input-type=module <<'JS'
-import { getPresetById, buildPresetSuiteConfig } from './src/ui/presets.ts'
-import { runLockedExperimentSuite } from './src/engine/simulation.ts'
-
-const preset = getPresetById('ancestral_memory')
-const suite = runLockedExperimentSuite(buildPresetSuiteConfig(preset, preset.config))
-const pct = x => x == null ? '—' : (100 * x).toFixed(1) + '%'
-
-for (const trial of suite.trials.filter(t => t.trialIndex === 0)) {
-  console.log(trial.condition, trial.seed)
-  console.table(trial.generations.slice(0, 2).map(g => ({
-    generation: g.generation,
-    symbols: g.senderModalSymbols.map(i => 'αβγδ'[i] ?? '—').join(' '),
-    accuracy: pct(g.evalAccuracy),
-    compatibility: pct(g.compatibilityWithPrev)
-  })))
-}
-console.table(suite.aggregates.map(a => ({
-  condition: a.condition,
-  early: pct(a.postGenEarlyAccuracyMean),
-  final: pct(a.finalEvalAccuracyMean),
-  compatibility: pct(a.postGenCompatibilityPrevMean)
-})))
-JS
-```
-
-</details>
+[Recompute the opening example with Node.js](docs/README.md#recompute-the-opening-example) · [Read the export fields](docs/exports.md)
 
 ### Check the evidence independently
 
@@ -326,54 +194,37 @@ JS
 
 ## Scientific background
 
-**Artificial life** uses constructed systems to investigate how patterns arise from interactions. This project uses a **signaling game**. A sender has information that a receiver lacks, and both benefit from a correct answer. **Reinforcement learning** describes how feedback changes their choices. The code that becomes useful is an example of emergent communication.
+This **signaling game** studies how feedback shapes a shared code. The link to **iterated learning** is the chain of learners. What one generation does determines which examples the next can study.
 
-The link to **cultural evolution** and **iterated learning** is the chain of learners. What one population does shapes the examples available to the next. PALIMPSEST makes it possible to change the source of those examples and test new participants with earlier partners. This separates success at the task from continuity of a convention.
+A consistent sender can still have an unsuccessful partner. **Mutual information** measures the association between targets and symbols. **Accuracy** measures correct guesses. **Compatibility** averages accuracy across generations in both directions. **Drift** tracks changes in symbol use for targets observed in both tests. [Metric definitions](src/engine/metrics.ts)
 
 ### What this project cannot establish
 
 The main game supplies the roles, shared reward, one-symbol channel and replacement schedule. It supports 2–8 targets, 2–8 symbols, 1–12 agents per role and up to 20 generations. There is no selection by reproductive fitness, evolving anatomy or compositional grammar.
 
-Here *meaning* describes observable symbol use and response. A successful guess provides no test of subjective understanding, consciousness, general intelligence or human culture. Results from these tables cannot establish how a language model represents concepts.
+Here *meaning* describes observable symbol use and response. A successful guess provides no test of subjective understanding, consciousness, general intelligence or human culture. The agents use simple reward tables. There is no language model.
 
 Exploration stays constant during practice. Information estimates depend on finite samples. A run can pass the [threshold for successful coordination by chance](docs/verification/research-stress.md#when-a-score-is-misleading). Check randomized delivery, repeated trials and cross-generation performance.
 
 ## Educational applications
 
-- **Students:** Before revealing the receiver’s guess, predict it from the last five exchanges. Which evidence would change your prediction?
-- **Educators:** Give two groups different First Contact seeds. Ask each to write a dictionary using **Communication**. Trade dictionaries and predict which targets would be confused.
-- **History and social science:** In **The Museum**, move or erase marks. What does a reader have to assume about a surviving mark? The visitor treats it as a success even if the original guess failed.
-- **Computing and statistics:** Give eight equally likely targets just two symbols in Custom Laboratory. Why is guessing worth 12.5% and the best expected score with that channel only 25%? Compare a short test with a long one.
+- **Decode a message.** Give two groups different First Contact seeds. Build dictionaries in **Communication**, trade them and predict which targets will be confused.
+- **Read a trace.** In **The Museum**, the visitor treats every mark as a success. What if the original guess failed?
+- **Test a limit.** With eight equally likely targets and two symbols, why is guessing worth 12.5% and the best expected score only 25%?
 
 ## Project history and current status
 
-The [changelog](CHANGELOG.md) records the first two milestones in December 2026. The package still identifies itself as **0.2.0**, with export schema **2.0.0**.
-
-- **December 13 · 0.1.0.** The initial laboratory included seeded runs, guided experiments, an isometric view and self-tests.
-- **December 14 · 0.2.0.** Added single-pass archive study, paired and unpaired comparisons, uncertainty intervals and explicit handling of unobserved targets.
-- **Subsequent work on main.** Culture Lab added six experimental studies. The [audit and remediation](docs/verification/adversarial-audit.md) addressed 11 findings, including CSV exports that substituted suite rows for a single run, lost saves across tabs and comparison scores that depended on row order. Check older exports against their original seeds and condition labels before reuse.
+The [December 2026 releases](docs/CHANGELOG.md) introduced the isometric laboratory (0.1.0), then single-pass archive study and paired comparisons (0.2.0, export schema 2.0.0). Later work added Culture Lab and [fixed 11 audit findings](docs/verification/adversarial-audit.md). Check older exports against the original seeds and condition labels before reuse.
 
 ## Research roadmap
-
-These proposed studies have no scheduled release dates.
 
 1. **Match the practice budget.** Give fresh learners as many extra live updates as archive readers receive from records. Does the early advantage survive?
 2. **Locate the breakdown in transmission.** Sample intermediate budgets between 800 and 10,000 rounds at multiple population sizes. Track populations that coordinate internally while losing compatibility.
 3. **Test which records matter.** Compare random deletion with removing rare targets at the same retained count. Does losing the last example of a target have a disproportionate effect?
 
-## Documentation
-
-| Area | Where to go |
-|---|---|
-| Using the app | The [walkthrough](docs/walkthrough.md) follows a message across the board. The [user guide](docs/guide.md) covers controls, shortcuts and troubleshooting. |
-| Methods | The [methodology](docs/methodology.md) explains the controls. The [export dictionary](docs/exports.md) defines measurements and missing values. |
-| Culture Lab | [Inheritance](docs/culture-lab.md) explains the example, teacher and mark studies. [Interventions](docs/interventions.md) derives the channel, cue and memory scores. |
-| Evidence | The [scenario sweep](docs/verification/scenario-sweep.md) reports 20-seed comparisons. The [stress review](docs/verification/research-stress.md) investigates counterexamples. |
-| Software history | The [earlier verification report](docs/verification/README.md) and [archived evidence](docs/verification/archive/) document previous builds. The [documentation index](docs/README.md) maps the repository. |
-
 ## Development and contribution
 
-After [installation](#try-it-yourself), begin at [src/main.ts](src/main.ts). The [engine](src/engine/) runs independently of graphics. [Workers](src/worker/) handle execution, the [interface](src/ui/) presents settings and evidence, and [Three.js views](src/viz/) render snapshots. The main simulation can fall back to the browser’s main thread.
+The [documentation index](docs/README.md) maps the [engine](src/engine/), [workers](src/worker/), [interface](src/ui/) and [3D scene](src/viz/). The application starts in [src/main.ts](src/main.ts). The [study scripts](docs/README.md#reproduce-a-study) run independently of the display.
 
 ### Verification
 
@@ -392,69 +243,19 @@ Run `npm run lint`, `npm run typecheck` and `npm run build` from the repository 
 - 8 custom scenarios — `python3 -B tests/e2e/custom_scenarios.py`
 - 4 audit probes — `python3 -B tests/audit/browser.py`
 
-For wider searches, `node tests/engine/culture-sweep.mjs` covers 189 designs. With Python 3.10+, `node tests/engine/interventions-sweep.mjs --audit` checks 84 designs independently. Some histories are shared across designs.
-
-<details>
-<summary>What changed after the audit?</summary>
-
-The [original probes](docs/verification/adversarial-audit.md) caught a seed-17 CSV containing 24 rows from other seeds. Reordering conditions also changed a displayed score from 52.5% to 30%. Exports now separate runs from suites, and comparisons label each condition. Locked studies copy their settings before execution. Resetting cancels queued work from the old run.
-
-All six Culture Lab studies run in a background worker. Three Chromium measurements recorded 0.9–2.1 ms to submit a 100-trial, 4,000-round School study. Computation continued after submission.
-
-</details>
+For wider searches, `node tests/studies/culture-sweep.mjs` covers 189 designs. With Python 3.10+, `node tests/studies/interventions-sweep.mjs --audit` checks 84 designs independently. Some histories are shared across designs.
 
 ### How to contribute
 
-Students, educators, researchers and developers can all contribute. [Report an issue](https://github.com/daniel-madden/palimpsest/issues) with the revision, seed, settings, expected result and observation. Include an export when appropriate. A counterexample, a clearer classroom exercise or a test that independently reconstructs a score is useful. For code changes, open a focused pull request with reproduction steps and test results.
+[Report an issue](https://github.com/daniel-madden/palimpsest/issues) with the revision, seed, settings, expected result and observation. Counterexamples and classroom exercises are welcome. Include reproduction steps and tests with code changes.
 
 [Back to top](#palimpsest)
 
-## Frequently asked questions
+## Practical questions
 
-<details>
-<summary>Is this AI? Is it a language model? Do the agents understand?</summary>
+**Requirements.** After installation the app runs locally. WebGL draws the 3D scene. Culture Lab requires Web Workers.
 
-This is a simple form of AI. The agents use tables of reward estimates. There is no language model. When disrupting delivery impairs coordination, the symbols serve a measurable communication function. Human communication also involves intentions, flexible expression and shared experience beyond the scope of this game.
-
-</details>
-
-<details>
-<summary>Do I need internet access or a powerful computer?</summary>
-
-Downloading the project and installing dependencies normally require internet access. Once installed, the simulation runs locally without an external AI service. Start with the small presets. Without WebGL the engine and 2D displays remain available. Large comparisons take more time and memory. No minimum hardware specification has been established.
-
-</details>
-
-<details>
-<summary>Can I change conditions or reproduce someone else’s results?</summary>
-
-Yes. Use [Custom Laboratory](docs/guide.md#set-up-and-run-an-experiment) with the same revision and applied settings, including the seed. A seed fixes the random sequence for a given design. Reusing it adds no independent evidence. [Reproduction checklist](#check-the-evidence-independently)
-
-</details>
-
-<details>
-<summary>Where do results go? What should I save?</summary>
-
-The main library keeps up to 25 summaries in this browser’s local storage or IndexedDB and synchronizes across tabs. Wait for saving to finish. If it fails, export before leaving. For raw data, save the original run’s JSON. Recording retains up to 50,000 observations. Check `rawObservationsTruncated` and `rawObservationsDropped`. Reopened summaries omit raw rows. Culture Lab has its own export.
-
-</details>
-
-<details>
-<summary>Can I use it in class, publish research or help improve it?</summary>
-
-Yes. See the [classroom activities](#educational-applications), [license](#license) and [contribution guide](#how-to-contribute). For a paper, cite the exact revision and report the protocol, seeds, outcome definitions, controls and unsuccessful trials.
-
-</details>
-
-## Glossary
-
-- **Agent** — a program that chooses an action using the information it receives.
-- **Convention** — a repeatable association between a signal and a response shared by participants.
-- **Founder** — a member of generation 0, the first population in a run.
-- **Frozen evaluation** — a test with learning and random exploration switched off.
-- **Seed** — a number that lets the simulator repeat a sequence of random choices.
-- **Trial** — one run of a condition, including its generations. A **suite** groups trials for comparison.
-- **Paired seeds** — using corresponding random starting conditions across alternatives so their outcomes can be compared within each trial index.
+**Storage.** The library synchronizes up to 25 summaries across tabs. Wait for saving to finish. Export the original JSON for raw observations. Recording keeps up to 50,000 rows. Check `rawObservationsTruncated` and `rawObservationsDropped`. Reopened summaries omit raw rows.
 
 ## About the author
 
@@ -462,7 +263,7 @@ Daniel Madden created PALIMPSEST as an independent project. His [field note, *Le
 
 ## References and acknowledgments
 
-The two papers below provide scientific context. The repository documents no collaboration or endorsement by their authors.
+The papers below provide context. Their authors have no documented affiliation with this project.
 
 - **Project origins.** The [background account](docs/methodology.md#background--origin) identifies *What If Neuralese Has Ancestors?* and *Neuralese, Meet Wakese*. These essays motivated the questions tested here.
 - **Communication games.** Eugene Kharitonov, Rahma Chaabouni, Diane Bouchacourt and Marco Baroni, [EGG: a toolkit for research on Emergence of lanGuage in Games](https://aclanthology.org/D19-3010/) (2019). The [toolkit](https://github.com/facebookresearch/EGG) supports experiments with neural agents.

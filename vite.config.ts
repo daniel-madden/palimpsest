@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig, type Plugin } from 'vite';
 
 const PRODUCTION_CSP =
@@ -16,6 +17,22 @@ function buildCspPlugin(): Plugin {
 
 export default defineConfig({
   base: './',
+  test: {
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'json-summary'],
+      include: [
+        'src/engine/**/*.ts',
+        'src/ui/resultsStore.ts',
+        'src/ui/resultsView.ts',
+        'src/ui/presets.ts',
+        'src/ui/inspector.ts',
+        'src/ui/safeHtml.ts',
+        'src/worker/simRuntime.ts',
+        'src/worker/simTransport.ts',
+      ],
+    },
+  },
   plugins: [buildCspPlugin()],
   worker: {
     format: 'iife',

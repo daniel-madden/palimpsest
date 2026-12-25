@@ -1,4 +1,4 @@
-// Run from the project root with Node 24: node tests/engine/scenario-sweep.mjs
+// Run from the project root with Node 24: node tests/studies/scenario-sweep.mjs
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { ALL_CONDITIONS, DEFAULT_CONFIG } from '../../src/engine/types.ts'
