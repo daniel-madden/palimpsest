@@ -6,7 +6,7 @@
 
 | Guide | What you’ll find |
 | --- | --- |
-| [First Contact walkthrough](walkthrough.md) | Screenshots of a live exchange, the sender’s table, test results and configuration edits |
+| [Visual walkthrough](walkthrough.md) | Follow a message, compare generations and try unrelated records |
 | [User guide](guide.md) | Controls, keyboard shortcuts, experiment settings and troubleshooting |
 | [Methodology](methodology.md) | Learning rules, inheritance conditions, measurements and limitations |
 | [Export data dictionary](exports.md) | Reproduction steps, JSON provenance, CSV columns and uncertainty estimates |
@@ -44,5 +44,7 @@ CHROME_PATH=/usr/bin/chromium npm run test:e2e
 The runner writes screenshots, downloads and a JSON report to the ignored `test-results/e2e/` directory. Set `PALIMPSEST_EVIDENCE_DIR` to retain separate runs or `PALIMPSEST_URL` to target another preview.
 
 ## Review the evidence
+
+[Learning from strangers](learning-from-strangers.md) explains the findings. The [scenario report](verification/scenario-sweep.md) includes the expanded experiment, replay checks and three reproducible browser issues.
 
 The [verification summary](verification/README.md) explains the checks and their limits. The [browser report](verification/browser-report.json) records the reviewed run. The [archive](verification/archive/) preserves earlier audits, acceptance tests and example exports with their original build context.

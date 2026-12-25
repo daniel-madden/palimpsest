@@ -95,6 +95,22 @@ JS
 
 </details>
 
+## What if the records came from strangers?
+
+We extended the example to **20 paired seeds**, including the original three. Each new population studied either its predecessors’ records or examples from an independently trained population. A third group started from scratch.
+
+| Records | Early accuracy | Final accuracy | Compatibility with previous generation |
+| --- | ---: | ---: | ---: |
+| None | 41.0% | 99.4% | 24.5% |
+| Own lineage | 82.6% | 100.0% | 100.0% |
+| Unrelated population | 82.3% | 100.0% | 21.7% |
+
+Both archives gave learners a similar head start. Only the learners studying their own lineage reliably understood their predecessors. With unrelated examples, compatibility stayed close to the 25% guessing baseline.
+
+The result depends on the setting. With 12 senders and 12 receivers studying genuine records, compatibility fell to 29.9% at 800 practice rounds per generation. At 10,000 rounds it reached 100%. We have yet to locate the transition between those budgets.
+
+[Read the field note](docs/learning-from-strangers.md) · [Inspect the six conditions and reproduce the sweep](docs/verification/scenario-sweep.md)
+
 ## What the model lets you ask
 
 | Question | Experiment and interpretation |
@@ -116,14 +132,16 @@ The model fixes the roles, shared reward, target set and one-symbol channel. Age
 | **0.2.0 · Compare transmission mechanisms** | Separate record loss from replay frequency, pair seeds across conditions, report bootstrap intervals and export trial data. Metrics track which targets were actually observed. |
 | **Current work on main · Inspect the evidence** | Compare applied settings with pending edits, inspect chart values in tables, review trial seeds and distinguish missing estimates from measured zeros. Single-trial contrasts now leave uncertainty intervals unavailable. |
 
-The [verification report](docs/verification/README.md) covers 90 unit and integration tests and 64 browser cases. These check software behavior. The inheritance question remains open across experimental regimes.
+The [verification report](docs/verification/README.md) covers 90 unit and integration tests and 64 browser cases. These check software behavior. The [expanded checks](docs/verification/scenario-sweep.md) covered 19 experimental settings and 1,176 replay configurations. Five of eight new Chromium workflows passed. Three exposed issues with autosave, fixed-policy wording and the progress counter after forced turnover.
+
+**Export custom runs as JSON before restarting.** Changing settings while keeping the same seed, preset, condition and step count can leave the new run out of saved Results.
 
 ## Research roadmap
 
 The first control below is already identified in the [methodology](docs/methodology.md#known-boundaries). The remaining items are proposed studies, with no release dates attached.
 
 1. **Match the amount of practice.** Archive readers get extra updates before live training. Give a fresh population the same number of additional live rounds. If early accuracy catches up but compatibility stays low, extra practice and lineage information explain different parts of the result.
-2. **Find where transmission breaks down.** Vary population size, message capacity and record loss across a wider set of paired seeds. Report failed coordination alongside successful runs. Look for populations that coordinate internally while drifting away from their founders.
+2. **Find where transmission breaks down.** Test intermediate practice budgets between 800 and 10,000 rounds with 12 senders and 12 receivers, then repeat across population sizes. Report failed coordination alongside successful runs. Look for populations that coordinate internally while drifting away from their founders.
 3. **Test the value of particular records.** Compare random deletion with removing examples of rare targets, holding the retained count fixed. Measure which target–symbol associations disappear first and whether later generations recover them.
 
 A useful contribution is a reproducible counterexample. If genuine records speed learning but preserve a different convention, include the source revision, exported configuration, seeds, comparison condition and per-generation results.
@@ -132,6 +150,7 @@ A useful contribution is a reproducible counterexample. If genuine records speed
 
 | Command | Purpose |
 | --- | --- |
+| `node tests/engine/scenario-sweep.mjs` | Recreate the 20-seed study and replay checks with Node.js 24 |
 | `npm test` | Run engine and application tests |
 | `npm run build` | Type-check and build the production bundle |
 | `npm run preview` | Serve the production build locally |

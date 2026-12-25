@@ -1,6 +1,10 @@
-# First Contact in screenshots
+# Can the next generation read the same symbols?
 
-Open **First Contact** from the experiment library and press **Play**. Choose **Slow** or **Step** to follow individual rounds. These captures use seed 1988.
+Start with one exchange in **First Contact**, then [compare generations](#compare-generations) in **Ancestral Memory**. Both experiments use base seed 1988.
+
+## Follow a message
+
+Open **First Contact** from the experiment library and press **Play**. Choose **Slow** or **Step** to follow individual rounds.
 
 ![First Contact running with four possible states, one sender, one receiver, and the activity feed](images/first-contact.png)
 
@@ -14,7 +18,17 @@ Open **First Contact** from the experiment library and press **Play**. Choose **
 
 **Test whether the symbols matter.** In this run, the receiver guessed correctly 100% of the time. With both agents’ policies held fixed, randomizing the symbols dropped accuracy to 27.5%, close to the 25% chance baseline.
 
----
+## Compare generations
+
+Open **Ancestral Memory** and choose **Compare Authentic vs. No Archive & Direct Transfer**. In **Results**, scroll to **Multi-trial comparison**. Expand **Comparison settings and trial seeds** to check the base seed and the three paired trials per condition.
+
+![Ancestral Memory results. Final accuracy is at least 96% in all three groups. Compatibility with the previous generation is 16.4% without records and 100% for both forms of inheritance.](images/ancestral-memory.png)
+
+1. **Read the green bars.** Each population takes its final test with partners from its own generation. All three groups do well.
+2. **Find Compat (Prev) in the table.** Swap partners across adjacent generations, freeze learning and test both directions. Without records, the average falls to 16.4%. The blue bars show ancestral similarity, a separate measure of how closely the mappings match.
+3. **Compare Authentic and Direct Xfer.** One group learned from examples. The other received copies of the reward tables. Both reached 100% compatibility here. The ± values show one sample standard deviation across trials.
+
+For a single example, export the comparison JSON from the Results library. Find the `no_archive` trial with seed `3874557823`. Compare `senderModalSymbols` in generations 0 and 1. Target 0 changes from symbol 3 (δ) to symbol 2 (γ). In the matching `authentic_archive` trial it stays δ.
 
 ## Configure and reproduce an experiment
 
@@ -23,3 +37,13 @@ Open **First Contact** from the experiment library and press **Play**. Choose **
 **Review changes before applying them.** In Custom Laboratory, the inspector shows a proposed change from four generations to six. The current run still shows four. Choose **Apply Configuration** to use six. During a run, **Apply & Restart** asks before discarding progress.
 
 **Check the result.** Open **Results → Reproduce this run** to review the seed, applied settings and intervention history. **Verify Replay** compares two fresh runs. Save the original JSON if you need raw observations. The [data dictionary](exports.md) explains the recording limit and how to interpret missing values.
+
+### Try an unrelated archive
+
+In **Custom Laboratory**, use four targets and four symbols, two senders and two receivers, three generations, 800 practice rounds and 300 evaluation rounds per generation. Set archive capacity and fixed updates to 200 each. Set **Practice learning rate** and **Record learning rate** to 0.20 each. Use base seed 1988 and 20 paired trials per condition. Apply the changes and choose **Run 6-Condition Locked Suite**.
+
+![Six conditions with 20 trials each. Authentic and unrelated records yield similar early accuracy but sharply different compatibility.](images/paired-study.png)
+
+Compare the genuine and unrelated rows. In the [expanded study](verification/scenario-sweep.md), early accuracy was about 82% for both. Compatibility was 100% with genuine records and 21.7% with unrelated records.
+
+**Save each completed custom run as JSON before restarting.** A second run with the same seed, preset, condition and step count can be missing after reload even when you changed the number of targets.
