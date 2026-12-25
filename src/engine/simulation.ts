@@ -605,6 +605,7 @@ export class PalimpsestSimulation {
    */
   public interveneDeleteArchive(fraction: number): void {
     this.assertSandboxMode('delete_archive');
+    if (this.isComplete) return;
     const phase = this.phase;
     const clamped = Math.min(1, Math.max(0, Number.isFinite(fraction) ? fraction : 0));
     const rng = SeededPRNG.fromDerived(
@@ -675,6 +676,7 @@ export class PalimpsestSimulation {
    */
   public interveneScrambleArchive(): void {
     this.assertSandboxMode('scramble_archive');
+    if (this.isComplete) return;
     const rng = SeededPRNG.fromDerived(
       this.config.seed,
       'intervention_scramble',
@@ -1321,6 +1323,8 @@ export function runLockedExperimentSuite(
   suiteConfig: ExperimentSuiteConfig,
   onProgress?: (completedTrials: number, totalTrials: number, label: string) => void,
 ): ExperimentSuiteResult {
+  // Snapshot before validation so progress callbacks cannot change the design.
+  suiteConfig = structuredClone(suiteConfig);
   const suiteErrors: Record<string, string> = {};
   if (typeof suiteConfig.pairedSeeds !== 'boolean') {
     suiteErrors.pairedSeeds = 'Paired seeds must be a boolean.';

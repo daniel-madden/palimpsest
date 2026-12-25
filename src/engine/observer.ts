@@ -286,7 +286,10 @@ export function exportMetricsToCSV(bundle: ReproducibleExportBundle): string {
     rows.push(vals.map(escapeCsvCell).join(','));
   };
 
-  if (bundle.suiteResult && bundle.suiteResult.trials.length > 0) {
+  if (bundle.suiteResult && bundle.generations.length) {
+    throw new Error('Select a single run or a comparison suite for CSV export.');
+  }
+  if (bundle.suiteResult) {
     const suiteMeta = {
       pairedSeeds: bundle.suiteResult.suiteConfig.pairedSeeds,
       baseSeed: bundle.suiteResult.suiteConfig.baseSeed,

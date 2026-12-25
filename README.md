@@ -181,7 +181,21 @@ The model fixes the roles, shared reward, target set and one-symbol channel. Age
 | **0.2.0 · Compare transmission mechanisms** | Separate record loss from replay frequency, pair seeds across conditions, report bootstrap intervals and export trial data. Metrics track which targets were actually observed. |
 | **Current work on main · Inspect the evidence** | Compare applied settings with pending edits, inspect chart values in tables, review trial seeds and distinguish missing estimates from measured zeros. Single-trial contrasts now leave uncertainty intervals unavailable. |
 
-The [original verification report](docs/verification/README.md) covers 90 unit and integration tests and 64 browser cases. The [expanded checks](docs/verification/scenario-sweep.md) exposed three browser issues. All eight custom scenarios now pass after fixes to autosave, fixed-policy wording and progress after forced turnover. The automated suite now includes 131 tests. The [adversarial review](docs/verification/research-stress.md) checks large-suite recovery, archive deletion, invalid settings, snapshot isolation and missing measurements. The [inheritance sweep](tests/engine/culture-sweep.mjs) covers 189 designs. The [intervention sweep](tests/engine/interventions-sweep.mjs) covers 84 more with optional independent verification.
+## Can you trace a result back to its run?
+
+An [adversarial audit](docs/verification/adversarial-audit.md) found that a CSV named for seed 17 could contain 24 rows from two other seeds after a comparison. It also found that changing the order of the same suite’s conditions could change the displayed accuracy from 52.5% to 30%. Both failures now have regression tests.
+
+- **Export the right evidence.** Use the completed run’s CSV for its own generations. For a comparison, export the suite from **Results**. Each condition has a labelled row with its trial count and the suite’s base seed.
+- **Preserve the study design.** Locked suites take a private copy of their settings before validation. Resetting discards pending work from the previous simulation. Completed runs reject further edits.
+- **Keep a research copy.** The browser retains up to 25 summaries and synchronizes changes across tabs. Wait for saving to finish. Export the original run’s JSON before leaving if you need raw observations. Saved summaries omit them. For older exports, check the seed column and condition labels against the original study design before analysis.
+
+All six Culture Lab studies run in a Web Worker. In three Chromium measurements, submitting a 100-trial, 4,000-round School study occupied the main thread for 0.9–2.1 ms. That measures submission time. The simulation continues in the background.
+
+### Verification
+
+**220 checks passed** in the remediation run, including 131 baseline unit and integration tests, 64 Chromium cases, eight [custom scenarios](docs/verification/scenario-sweep.md), 13 integrity probes and four browser audit checks. The [research stress review](docs/verification/research-stress.md) also covers recovery of a 150-trial suite, archive deletion and missing measurements. Browser verification used Chromium on Linux. Replicating a scientific result still requires independent seeds and appropriate controls.
+
+For broader parameter searches, the [inheritance sweep](tests/engine/culture-sweep.mjs) covers 189 designs and the [intervention sweep](tests/engine/interventions-sweep.mjs) covers 84 more with optional independent verification.
 
 ## Research roadmap
 
@@ -199,9 +213,14 @@ A useful contribution is a reproducible counterexample. If genuine records speed
 | --- | --- |
 | `node tests/engine/scenario-sweep.mjs` | Recreate the 20-seed study and replay checks with Node.js 24 |
 | `node tests/engine/interventions-sweep.mjs --audit` | Run 84 intervention designs and verify each with Python 3.10+ |
-| `npm test` | Run engine and application tests |
+| `npm run lint` | Check TypeScript and JavaScript with ESLint |
+| `npm run typecheck` | Check types without building |
+| `npm test` | Run the 131 baseline engine and application tests |
+| `npx vitest run --config tests/audit/vitest.config.ts` | Run the 13 integrity probes |
 | `npm run build` | Type-check and build the production bundle |
 | `npm run preview` | Serve the production build locally |
 | `npm run test:e2e` | Run the [Chromium workflow](docs/README.md#browser-tests) against the preview |
+
+With the [production preview and Chromium](docs/README.md#browser-tests) running, use `python3 -B tests/e2e/custom_scenarios.py` and `python3 -B tests/audit/browser.py` for the additional browser checks.
 
 [Documentation and source map](docs/README.md) · [Changelog](CHANGELOG.md) · [Apache License 2.0](LICENSE)

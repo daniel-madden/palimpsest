@@ -74,7 +74,7 @@ import {
   type ExperimentPreset,
   type PresetId,
 } from './ui/presets.ts';
-import { ResultsStore, type SavedResultEntry } from './ui/resultsStore.ts';
+import { newResultId, ResultsStore, type SavedResultEntry } from './ui/resultsStore.ts';
 import { buildResultsLibrarySafeHtml } from './ui/resultsView.ts';
 import { html, raw, safeLabel, setSafeHtml, type SafeHtml } from './ui/safeHtml.ts';
 import { runBrowserWorkerSelfTest } from './ui/workerSelfTest.ts';
@@ -120,6 +120,14 @@ document.body.append(storageNotice);
 const resultsStore = new ResultsStore((message) => {
   storageNotice.textContent = message;
   storageNotice.hidden = !message;
+}, () => {
+  renderLeftNavigation();
+  if (activeView === 'results') {
+    if (selectedResultId && !resultsStore.getById(selectedResultId)) selectedResultId = null;
+    compareResultIds = compareResultIds.filter(id => resultsStore.getById(id));
+    renderResultsLibraryView();
+    renderInspector(true);
+  }
 });
 await resultsStore.ready;
 
@@ -2705,7 +2713,7 @@ worker.onmessage = (event: MessageEvent<WorkerToMainMessage>) => {
             `Experiment completed: frozen eval accuracy ${(lastGen.evalAccuracy * 100).toFixed(1)}% vs. ${(lastGen.chanceBaseline * 100).toFixed(1)}% chance (ablated ${(lastGen.ablatedAccuracy * 100).toFixed(1)}%).`,
           );
           resultsStore.save({
-            id: `run_${Date.now()}_${msg.snapshot.config.seed}`,
+            id: newResultId('run', msg.snapshot.config.seed),
             experimentName: activePreset.title,
             presetId: activePreset.id,
             executedAtIso: new Date().toISOString(),
@@ -2764,7 +2772,7 @@ worker.onmessage = (event: MessageEvent<WorkerToMainMessage>) => {
         `Completed locked suite: ${msg.result.trials.length} trials across ${msg.result.aggregates.length} conditions.`,
       );
       resultsStore.save({
-        id: `suite_${Date.now()}_${msg.result.suiteConfig.baseSeed}`,
+        id: newResultId('suite', msg.result.suiteConfig.baseSeed),
         experimentName: `${activePreset.title} (Comparison Suite)`,
         presetId: activePreset.id,
         executedAtIso: new Date().toISOString(),

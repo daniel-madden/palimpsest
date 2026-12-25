@@ -1,6 +1,8 @@
-import { initial, intervene, type Intervention } from '../engine/interventions.ts';
+import CultureWorker from '../worker/cultureWorker.ts?worker';
+import type { CultureReply } from '../worker/cultureWorker.ts';
+import { initial, type Settings, type Intervention } from '../engine/interventions.ts';
 import { interventionProtocols, renderIntervention } from './interventions.ts';
-import { defaults, runStudy, type Design, type Study } from '../engine/culture.ts';
+import { defaults, type runStudy, type Design, type Study } from '../engine/culture.ts';
 import { html, setSafeHtml } from './safeHtml.ts';
 
 const protocols = {
@@ -216,6 +218,43 @@ export function mountCulture(
   const buttons = root.querySelectorAll<HTMLButtonElement>('[data-study]');
   let study: Study | Intervention = defaults.study;
   form.querySelector<HTMLInputElement>('input[type=checkbox]')!.checked = true;
+  const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  let active: Worker | undefined;
+  function resetOutput() {
+    active?.terminate();
+    active = undefined;
+    submit.disabled = false;
+    output.removeAttribute('aria-busy');
+    output.replaceChildren();
+  }
+
+  function compare(design: Design | Settings) {
+    resetOutput();
+    submit.disabled = true;
+    output.textContent = 'Comparing branches…';
+    output.setAttribute('aria-busy', 'true');
+    try {
+      const worker = new CultureWorker();
+      active = worker;
+      worker.onerror = worker.onmessageerror = () => {
+        if (active !== worker) return;
+        resetOutput();
+        output.textContent = 'The study worker failed. Check your browser’s worker settings and retry.';
+      };
+      worker.onmessage = ({ data }: MessageEvent<CultureReply>) => {
+        if (active !== worker) return;
+        resetOutput();
+        if (data.kind === 'error') output.textContent = data.message;
+        else if (data.kind === 'intervention') renderIntervention(output, data.result, download);
+        else renderStudy(data.result);
+      };
+      worker.postMessage(design);
+    } catch {
+      resetOutput();
+      output.textContent = 'Culture Lab requires Web Workers. Enable them and retry.';
+    }
+  }
+
   function select(id: Study | Intervention) {
     const extra = id in interventionProtocols;
     const rounds = form.querySelector<HTMLInputElement>('[name=rounds]')!;
@@ -237,11 +276,11 @@ export function mountCulture(
         (field.name === 'budget' && (extra || id === 'museum'));
       field.parentElement!.hidden = field.disabled;
     }
-    output.replaceChildren();
+    resetOutput();
   }
   buttons.forEach((b) => (b.onclick = () => select(b.dataset.study as Study | Intervention)));
   select(study);
-  form.oninput = () => output.replaceChildren();
+  form.oninput = resetOutput;
   form.onsubmit = (e) => {
     e.preventDefault();
     if (study === 'channel' || study === 'ritual' || study === 'resume') {
@@ -249,7 +288,7 @@ export function mountCulture(
       const fields = new FormData(form);
       for (const name of ['rounds', 'trials', 'seed', 'interval', 'symbols'] as const)
         if (fields.has(name)) settings[name] = Number(fields.get(name));
-      renderIntervention(output, intervene(settings), download);
+      compare(settings);
       return;
     }
     const design: Design = { ...defaults, study };
@@ -260,11 +299,15 @@ export function mountCulture(
       );
     for (const field of form.querySelectorAll<HTMLInputElement>('input[type=number]:enabled'))
       design[field.name as Exclude<keyof Design, 'study'>] = field.valueAsNumber;
-    const result = runStudy(design);
+    compare(design);
+  };
+
+  function renderStudy(result: Result) {
+    const { design } = result;
     setSafeHtml(output, report(result));
     output.querySelector<HTMLButtonElement>('#cl-export')!.onclick = () =>
       download(
-        'culture-' + study + '-' + design.seed + '.json',
+        'culture-' + design.study + '-' + design.seed + '.json',
         JSON.stringify(result),
         'application/json',
       );
@@ -273,5 +316,5 @@ export function mountCulture(
       setSafeHtml(output.querySelector('#cl-detail')!, checkpoint(result, Number(trial.value)));
     trial.onchange = inspect;
     inspect();
-  };
+  }
 }

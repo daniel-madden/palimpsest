@@ -9,7 +9,7 @@
 
 import {
   CONDITION_LABELS,
-  CONDITION_SHORT_LABELS,
+  ALL_CONDITIONS,
   type GenerationMetrics,
 } from '../engine/types.ts';
 import type { SavedResultEntry } from './resultsStore.ts';
@@ -65,7 +65,7 @@ export function buildResultsLibrarySafeHtml(params: {
         <div class="page-header">
           <div>
             <h2 class="page-title">Results Library</h2>
-            <p class="page-subtitle">Completed single runs and locked multi-trial comparisons are saved automatically in browser localStorage (up to 25 runs) for inspection, comparison, and JSON/CSV export.</p>
+            <p class="page-subtitle">This browser keeps up to 25 completed runs or suites in local storage or IndexedDB. Export a copy for long-term use.</p>
           </div>
         </div>
         <div class="surface-block">
@@ -106,32 +106,32 @@ export function buildResultsLibrarySafeHtml(params: {
               </tr>
             </thead>
             <tbody>
-              ${comparedEntries.map((e) => {
+              ${comparedEntries.flatMap((e) => {
+                const suite = e.kind === 'locked_suite' ? e.suiteResult : null;
                 const last = getLastValidGeneration(e.generations);
-                const firstAgg = e.suiteResult?.aggregates?.[0];
-                const condLabel =
-                  e.kind === 'locked_suite'
-                    ? `${e.suiteResult?.aggregates?.length ?? 0} conditions`
-                    : safeLabel(CONDITION_SHORT_LABELS, e.config?.condition, 'Unknown');
-                return html`
+                const rows = suite && Array.isArray(suite.aggregates)
+                  ? ALL_CONDITIONS.flatMap(c => suite.aggregates.filter(a => a?.condition === c))
+                  : [null];
+                const seed = suite ? suite.suiteConfig?.baseSeed : e.config?.seed;
+                return rows.map(a => html`
                   <tr>
                     <td>${e.experimentName}</td>
-                    <td>${e.kind === 'locked_suite' ? `Suite (${e.suiteResult?.trials?.length ?? 0} trials)` : 'Single run'}</td>
-                    <td>${condLabel}</td>
-                    <td class="mono">${isFiniteNum(e.config?.seed) ? e.config.seed : '—'}</td>
+                    <td>${a ? `Suite mean (${a.trialCount} trials)` : 'Single run'}</td>
+                    <td>${safeLabel(CONDITION_LABELS, a?.condition ?? e.config?.condition, 'Unknown')}</td>
+                    <td class="mono">${isFiniteNum(seed) ? seed : '—'}</td>
                     <td class="mono">${isFiniteNum(e.config?.numStates) ? e.config.numStates : '—'}/${isFiniteNum(e.config?.numSymbols) ? e.config.numSymbols : '—'}</td>
-                    <td class="mono">${last ? formatPct(last.evalAccuracy) : firstAgg ? formatPct(firstAgg.finalEvalAccuracyMean) : '—'}</td>
-                    <td class="mono">${last ? formatPct(last.ablatedAccuracy) : firstAgg ? formatPct(firstAgg.finalAblatedAccuracyMean) : '—'}</td>
-                    <td class="mono">${last ? formatNum(last.normalizedMutualInformation, 2) : firstAgg ? formatNum(firstAgg.finalNMIMean, 2) : '—'}</td>
-                    <td class="mono">${last ? formatNum(last.semanticDriftStep, 2) : '—'}</td>
+                    <td class="mono">${formatPct(a ? a.finalEvalAccuracyMean : last?.evalAccuracy)}</td>
+                    <td class="mono">${formatPct(a ? a.finalAblatedAccuracyMean : last?.ablatedAccuracy)}</td>
+                    <td class="mono">${formatNum(a ? a.finalNMIMean : last?.normalizedMutualInformation)}</td>
+                    <td class="mono">${formatNum(a ? a.postGenSemanticDriftStepMean : last?.semanticDriftStep)}</td>
                   </tr>
-                `;
+                `);
               })}
             </tbody>
           </table>
         </div>
         <p class="muted-note" style="margin-top:8px;">
-          Note: Direct comparisons are most informative between runs sharing the same state/symbol cardinality and training budget. Individual runs (N = 1) do not establish statistical significance.
+          Suite rows show the base seed and condition means. Drift covers all successor generations for suites and the final transition for single runs. Direct comparisons are most informative between runs sharing the same state/symbol cardinality and training budget. Individual runs (N = 1) do not establish statistical significance.
         </p>
       </div>
     `
@@ -139,6 +139,7 @@ export function buildResultsLibrarySafeHtml(params: {
 
   const listItems = entries.map((entry) => {
     const last = getLastValidGeneration(entry.generations);
+    const seed = entry.suiteResult?.suiteConfig?.baseSeed ?? entry.config?.seed;
     const dateStr = formatEntryDate(entry.executedAtIso, true);
     const isSelected = selectedResultId === entry.id;
     const isCompared = compareResultIds.includes(entry.id);
@@ -169,7 +170,7 @@ export function buildResultsLibrarySafeHtml(params: {
         <div>
           <div class="result-entry-title">${entry.experimentName}</div>
           <div class="result-entry-meta">
-            ${dateStr} · Seed <span class="mono">${isFiniteNum(entry.config?.seed) ? entry.config.seed : '—'}</span> ·
+            ${dateStr} · Seed <span class="mono">${isFiniteNum(seed) ? seed : '—'}</span> ·
             ${conditionText}
           </div>
         </div>
@@ -192,7 +193,7 @@ export function buildResultsLibrarySafeHtml(params: {
       <div class="page-header">
         <div>
           <h2 class="page-title">Results Library</h2>
-          <p class="page-subtitle">Persisted locally in this browser (up to 25 runs; raw step logs are omitted from localStorage to stay within storage limits—use JSON/CSV export for archival records).</p>
+          <p class="page-subtitle">This browser keeps up to 25 summaries in local storage or IndexedDB. Wait for saving to finish. If saving fails, new results remain in memory only. Export the original run as JSON for raw observations.</p>
         </div>
       </div>
       ${comparisonBlock}

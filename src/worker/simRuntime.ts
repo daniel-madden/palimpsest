@@ -31,6 +31,7 @@ export class SimRuntime {
   private speed: SimulationSpeed = 'normal';
   private timerId: ReturnType<typeof setTimeout> | null = null;
   private activeLoopId = 0;
+  private revision = 0;
   private disposed = false;
   private readonly postFn: (msg: WorkerToMainMessage) => void;
   private readonly deferHeavyTasks: boolean;
@@ -157,6 +158,7 @@ export class SimRuntime {
       });
       return;
     }
+    this.revision++;
     this.sim = new PalimpsestSimulation(validation.sanitized);
     this.post({
       type: 'SNAPSHOT',
@@ -169,8 +171,9 @@ export class SimRuntime {
 
   private runMaybeDeferred(fn: () => void): void {
     if (this.deferHeavyTasks) {
+      const revision = this.revision;
       setTimeout(() => {
-        if (this.disposed) return;
+        if (this.disposed || revision !== this.revision) return;
         try {
           fn();
         } catch (err) {
@@ -354,10 +357,11 @@ export class SimRuntime {
         }
 
         case 'RUN_SUITE': {
+          const suiteConfig = structuredClone(msg.suiteConfig);
           this.stopLoop();
           this.runMaybeDeferred(() => {
             const result = runLockedExperimentSuite(
-              msg.suiteConfig,
+              suiteConfig,
               (completedTrials, totalTrials, label) => {
                 this.post({
                   type: 'SUITE_PROGRESS',
@@ -420,9 +424,8 @@ export class SimRuntime {
             });
             break;
           }
-          const bundle = this.sim.buildExportBundle(
-            this.sim.config.mode === 'locked_experiment' ? this.lastSuiteResult : null,
-          );
+          // The live run owns these downloads. Suite exports use their saved entry.
+          const bundle = this.sim.buildExportBundle();
           const stamp = `palimpsest_${bundle.mode}_s${bundle.seed}_${bundle.config.condition}`;
           if (msg.format === 'json') {
             this.post({
