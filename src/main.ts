@@ -1974,9 +1974,9 @@ function renderInspector(forceRebuild = false): void {
     els.inspectorKicker.textContent = 'Culture Lab';
     els.inspectorTitle.textContent = 'Reading the evidence';
     setSafeHtml(els.inspectorBody, html`
-      <p class="inspector-copy">Each trial trains two senders and two receivers. Every branch starts from that same history with one successor pair.</p>
-      <p class="inspector-copy"><strong>Compatibility</strong> averages both directions of play between founders and successors. Four equally likely targets give a 25% guessing baseline.</p>
-      <p class="inspector-copy"><strong>Within pair</strong> measures how well the successors understand each other after practice. Learning pauses for every test.</p>
+      <p class="inspector-copy">Each trial starts a fresh history. Inheritance studies use two founding senders and receivers. Intervention studies use a single pair.</p>
+      <p class="inspector-copy"><strong>Inheritance compatibility</strong> averages both directions of play between founders and successors. Four equally likely targets give a 25% guessing baseline.</p>
+      <p class="inspector-copy"><strong>Interventions</strong> compare each branch with its own pre-intervention accuracy. Learning pauses for every test.</p>
       <p class="inspector-copy">Each test enumerates targets, partners and tied choices. Variation across founding histories remains. Export the evidence before reloading.</p>`);
     return;
   }

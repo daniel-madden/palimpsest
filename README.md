@@ -6,7 +6,7 @@ That happened in the first trial of a small experiment you can reproduce here. T
 
 PALIMPSEST is a browser-based artificial life laboratory built around one question. **If every participant is replaced, can a record of past interactions carry a convention into the next generation?**
 
-[Try it](#try-it) · [Reproduce the experiment](#reproduce-the-experiment) · [Methods](docs/methodology.md) · [Roadmap](#research-roadmap)
+[Try it](#try-it) · [Culture Lab](#culture-lab) · [Reproduce the experiment](#reproduce-the-experiment) · [Methods](docs/methodology.md) · [Roadmap](#research-roadmap)
 
 ## What survived the reset?
 
@@ -113,15 +113,34 @@ The result depends on the setting. With 12 senders and 12 receivers studying gen
 
 ## Culture Lab
 
-Open **Culture Lab** in the sidebar and choose **Compare branches**. Each trial trains one founding population, changes what its successors inherit and measures compatibility before practice, after practice and after another complete replacement.
+Open **Culture Lab** in the sidebar and choose **Compare branches**. The first three studies vary what a successor inherits. The next three test a trained pair by changing its signals, shared cues or work between evaluations.
 
 | Study | Question |
 | --- | --- |
 | The Daughter | Does pooling several agents’ records help a successor pair recover the code? |
 | The School | Which teaching strategy does a teacher select when each example costs something? |
 | The Museum | Can four persistent marks preserve the code? What happens when you move or erase them? |
+| The Third Channel | Does a pair rely on a binary mark when four symbols already suffice? |
+| The Ritual | Does a shared cue coordinate two conventions even when it reveals nothing about the target? |
+| Return to Work | How much does a conflicting task disrupt a learned code? |
 
-The [protocol and audit guide](docs/culture-lab.md) includes the equations, a counterexample to a simple ranking of teaching strategies and commands for independently checking the exported JSON. These studies use small tabular learners and explicit inheritance rules. Export the evidence before changing studies or reloading.
+### Three ways to disrupt a working code
+
+These screenshots show the default comparisons with base seed 1988, 20 paired trials and 800 training rounds. Each row tests a change to the same trained pairs. **Paired SD** shows how much the change varied across trials.
+
+**The Third Channel — How much information survives?** With four symbols and a binary mark, randomizing the mark dropped accuracy from 98.75% to 54.79%. An ideal receiver that knew the sender’s policy could still recover 76.25% from the symbol alone.
+
+![The Third Channel results comparing trained and optimal receivers. Both fall to 25% when both signals are randomized.](docs/images/channel-results.png)
+
+**The Ritual — Does a shared cue matter?** A fair coin selects which of two learned tables each partner uses. Reversing both partners’ cues preserved 99.38% accuracy. Giving them opposite cues dropped it to 13.75%. The coin carries no information about the target.
+
+![The Ritual results showing 56.56% accuracy with independent cues, between shared and opposite cues.](docs/images/ritual-results.png)
+
+**Return to Work — What does a competing task overwrite?** For 200 rounds the rewarded answer shifts to the next target. When the pair reuses its learned tables, accuracy on the original task falls to 1.25% and recovers to 52.50% after 40 rounds. With separate tables, the original code survives intact.
+
+![Return to Work results comparing rest, continued practice, a competing task and separate memory.](docs/images/resume-results.png)
+
+These studies supply the signals, cues and task changes. They measure how a trained pair responds. **Export evidence** before switching studies or reloading. The [inheritance guide](docs/culture-lab.md) and [intervention guide](docs/interventions.md) explain the equations and how to check the JSON independently.
 
 ## What the model lets you ask
 
@@ -144,7 +163,7 @@ The model fixes the roles, shared reward, target set and one-symbol channel. Age
 | **0.2.0 · Compare transmission mechanisms** | Separate record loss from replay frequency, pair seeds across conditions, report bootstrap intervals and export trial data. Metrics track which targets were actually observed. |
 | **Current work on main · Inspect the evidence** | Compare applied settings with pending edits, inspect chart values in tables, review trial seeds and distinguish missing estimates from measured zeros. Single-trial contrasts now leave uncertainty intervals unavailable. |
 
-The [original verification report](docs/verification/README.md) covers 90 unit and integration tests and 64 browser cases. The [expanded checks](docs/verification/scenario-sweep.md) exposed three browser issues. All eight custom scenarios now pass after fixes to autosave, fixed-policy wording and progress after forced turnover. Culture Lab adds 20 automated tests, a [189-design sweep](tests/engine/culture-sweep.mjs) and [browser export checks](tests/e2e/culture.py).
+The [original verification report](docs/verification/README.md) covers 90 unit and integration tests and 64 browser cases. The [expanded checks](docs/verification/scenario-sweep.md) exposed three browser issues. All eight custom scenarios now pass after fixes to autosave, fixed-policy wording and progress after forced turnover. Culture Lab brings the automated suite to 127 tests. The [inheritance sweep](tests/engine/culture-sweep.mjs) covers 189 designs. The [intervention sweep](tests/engine/interventions-sweep.mjs) covers 84 more with optional independent verification.
 
 ## Research roadmap
 
@@ -161,6 +180,7 @@ A useful contribution is a reproducible counterexample. If genuine records speed
 | Command | Purpose |
 | --- | --- |
 | `node tests/engine/scenario-sweep.mjs` | Recreate the 20-seed study and replay checks with Node.js 24 |
+| `node tests/engine/interventions-sweep.mjs --audit` | Run 84 intervention designs and verify each with Python 3.10+ |
 | `npm test` | Run engine and application tests |
 | `npm run build` | Type-check and build the production bundle |
 | `npm run preview` | Serve the production build locally |

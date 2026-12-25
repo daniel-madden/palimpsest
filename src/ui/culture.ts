@@ -1,3 +1,5 @@
+import { initial, intervene, type Intervention } from '../engine/interventions.ts';
+import { interventionProtocols, renderIntervention } from './interventions.ts';
 import { defaults, runStudy, type Design, type Study } from '../engine/culture.ts';
 import { html, setSafeHtml } from './safeHtml.ts';
 
@@ -17,6 +19,7 @@ const protocols = {
     'Does the location of a persistent mark carry information?',
     'Each of four sites keeps the last symbol used there. A visitor treats each mark as a successful example. Move the marks, replace them with another population’s marks or restore their locations.',
   ],
+  ...interventionProtocols,
 } as const;
 type Result = ReturnType<typeof runStudy>;
 const pct = (x: number) => (100 * x).toFixed(1) + '%';
@@ -155,7 +158,8 @@ export function mountCulture(
     html`<div class="page-wrap culture">
       <h2 class="page-title">Culture Lab</h2>
       <p>
-        Train once per seed. Branch the same founding history and compare what each successor inherits.
+        Train once per seed. Compare inheritance, communication and memory under controlled
+        interventions.
       </p>
       <div class="cl-row">
         ${Object.entries(protocols).map(
@@ -170,7 +174,8 @@ export function mountCulture(
             [
               ['seed', 'Base seed', 1, 4294967295],
               ['trials', 'Paired trials', 1, 100],
-              ['rounds', 'Founder rounds', 100, 4000],
+              ['rounds', 'Training rounds', 100, 4000],
+              ['interval', 'Break rounds', 1, 1000],
               ['budget', 'Example limit', 1, 32],
               ['cost', 'Cost per example', 0, 1],
             ] as const
@@ -185,10 +190,16 @@ export function mountCulture(
                   min="${min}"
                   max="${max}"
                   step="${key === 'cost' ? '0.001' : 1}"
-                  value="${defaults[key]}"
+                  value="${key === 'interval' ? initial.interval : defaults[key]}"
               /></label>`,
           )}
         </div>
+        <label hidden
+          >Symbols<select name="symbols" class="ui-input">
+            <option value="4">4 symbols + a binary mark</option>
+            <option value="2">2 symbols + a binary mark</option>
+          </select></label
+        >
         <fieldset hidden>
           <legend>Edited branch · clear selected sites before exposure</legend>
           ${[0, 1, 2, 3].map(
@@ -203,9 +214,17 @@ export function mountCulture(
   const form = root.querySelector('form')!;
   const output = root.querySelector<HTMLElement>('#cl-output')!;
   const buttons = root.querySelectorAll<HTMLButtonElement>('[data-study]');
-  let study: Study = defaults.study;
+  let study: Study | Intervention = defaults.study;
   form.querySelector<HTMLInputElement>('input[type=checkbox]')!.checked = true;
-  function select(id: Study) {
+  function select(id: Study | Intervention) {
+    const extra = id in interventionProtocols;
+    const rounds = form.querySelector<HTMLInputElement>('[name=rounds]')!;
+    rounds.min = extra ? '10' : '100';
+    if (rounds.valueAsNumber < Number(rounds.min)) rounds.value = rounds.min;
+    const symbols = form.querySelector('select')!;
+    symbols.disabled = id !== 'channel';
+    symbols.parentElement!.hidden = symbols.disabled;
+
     form.querySelector('fieldset')!.hidden = id !== 'museum';
     study = id;
     buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.study === id)));
@@ -213,16 +232,26 @@ export function mountCulture(
     form.querySelector('p')!.textContent = protocols[id][2];
     for (const field of form.querySelectorAll('input')) {
       field.disabled =
-        (field.name === 'cost' && id !== 'school') || (field.name === 'budget' && id === 'museum');
+        (field.name === 'cost' && id !== 'school') ||
+        (field.name === 'interval' && id !== 'resume') ||
+        (field.name === 'budget' && (extra || id === 'museum'));
       field.parentElement!.hidden = field.disabled;
     }
     output.replaceChildren();
   }
-  buttons.forEach((b) => (b.onclick = () => select(b.dataset.study as Study)));
+  buttons.forEach((b) => (b.onclick = () => select(b.dataset.study as Study | Intervention)));
   select(study);
   form.oninput = () => output.replaceChildren();
   form.onsubmit = (e) => {
     e.preventDefault();
+    if (study === 'channel' || study === 'ritual' || study === 'resume') {
+      const settings = { ...initial, study };
+      const fields = new FormData(form);
+      for (const name of ['rounds', 'trials', 'seed', 'interval', 'symbols'] as const)
+        if (fields.has(name)) settings[name] = Number(fields.get(name));
+      renderIntervention(output, intervene(settings), download);
+      return;
+    }
     const design: Design = { ...defaults, study };
     if (study === 'museum')
       design.erasedSites = Array.from(form.querySelectorAll<HTMLInputElement>('input:checked')).reduce(

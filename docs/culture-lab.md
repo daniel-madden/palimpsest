@@ -4,7 +4,9 @@ Can a successor learn a convention quickly and still lose it during practice? Op
 
 **Export evidence** saves a JSON file for the current study. Settings changes clear results. These studies run locally and stay in memory when navigating between views. Reloading clears them. The main Results Library handles the original simulations.
 
-## What the three studies change
+For The Third Channel, The Ritual and Return to Work, use the [intervention guide and verifier](interventions.md).
+
+## What the three inheritance studies change
 
 **The Daughter** pools experience into one new sender and one new receiver. Blank starts fresh. One sender draws only exchanges involving founding sender 0, including its partners’ responses. Collective samples from both senders. Unrelated samples from a separately trained population. Each draws without replacement up to the example limit. Curated prioritizes one randomly selected success for each available target in target index order, filling remaining slots from the shuffled pool. Budgets below four can therefore favor low indices. Copied pair transfers the full tables of sender 0 and receiver 0 as a reference with a different information budget.
 

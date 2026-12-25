@@ -2266,3 +2266,4 @@ details summary { cursor: pointer; color: var(--text-primary); }
 .culture fieldset { border: 1px solid var(--border-strong); border-radius: 6px; padding: 12px; margin-bottom: 14px; }
 .culture fieldset label { margin-right: 14px; }
 .culture input[type=checkbox] { accent-color: var(--accent); }
+.culture select[name="symbols"] { margin-bottom: 16px; }

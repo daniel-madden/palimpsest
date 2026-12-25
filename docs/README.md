@@ -8,6 +8,7 @@
 | --- | --- |
 | [Visual walkthrough](walkthrough.md) | Follow a message, compare generations and try unrelated records |
 | [Culture Lab](culture-lab.md) | Compare inheritance, teaching and persistent marks, then verify the exported calculations |
+| [Communication and memory](interventions.md) | Test channel dependence, shared cues and interference, then audit the results |
 | [User guide](guide.md) | Controls, keyboard shortcuts, experiment settings and troubleshooting |
 | [Methodology](methodology.md) | Learning rules, inheritance conditions, measurements and limitations |
 | [Export data dictionary](exports.md) | Reproduction steps, JSON provenance, CSV columns and uncertainty estimates |
