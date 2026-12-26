@@ -1,5 +1,11 @@
 # Experimental methodology
 
+## Exact and sampled cross-play
+
+The [transmission design record](transmission.md#common-design) specifies partner weighting, checkpoint timing, assumptions, paired estimands and falsification checks. Main experiment pages count every live target/message pair. They freeze the end-of-generation tables after sampled evaluation and before turnover, including early turnover. Evaluation has no updates. The new read-only calculation enumerates all messages for every target. It consumes no random draws. [See the simulator map and checks](implementation.md#map-and-decisions).
+
+The original sampled tests below use independent evaluation streams and finite sequences. Their symmetric compatibility can hide directional disagreement. The experimental two-turn and scalar models are isolated extensions of the signaling question. Neither changes the assumptions of the original game.
+
 ## How the Simulation Works
 
 Each generation consists of a population of **Sender** and **Receiver** agents playing a repeated referential signaling game:

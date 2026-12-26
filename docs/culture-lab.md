@@ -1,5 +1,7 @@
 # Culture Lab · protocol culture-1
 
+For the new **Experimental · Transmission** buttons see [protocols and study identifiers](transmission.md). They share Compare branches, cancellation, local fallback and export with the original laboratory. Their evidence uses a separate schema. The remainder of this page describes the original inheritance studies.
+
 Can a successor learn a convention quickly and still lose it during practice? Open **Culture Lab** in the sidebar. Pick **The Daughter**, keep the defaults and choose **Compare branches**. Compare Curated and Collective, then inspect one history below the table. A trial includes every branch, even if its founders struggled.
 
 **Export evidence** saves a JSON file for the current study. Settings changes clear results. These studies run locally and stay in memory when navigating between views. Reloading clears them. The main Results Library handles the original simulations.

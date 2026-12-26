@@ -14,7 +14,8 @@
     "test:watch": "vitest",
     "test:e2e": "python3 tests/e2e/run_e2e.py",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint . --max-warnings=0"
+    "lint": "eslint . --max-warnings=0",
+    "verify": "python3 -B tests/verify.py"
   },
   "dependencies": {
     "three": "^0.172.0"

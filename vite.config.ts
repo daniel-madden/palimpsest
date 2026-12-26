@@ -24,6 +24,10 @@ export default defineConfig({
       include: [
         'src/engine/**/*.ts',
         'src/ui/resultsStore.ts',
+        'src/ui/transmission.ts',
+        'src/ui/dictionary.ts',
+        'src/ui/culture.ts',
+        'src/worker/cultureWorker.ts',
         'src/ui/resultsView.ts',
         'src/ui/presets.ts',
         'src/ui/inspector.ts',

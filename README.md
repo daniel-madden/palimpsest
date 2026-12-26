@@ -122,9 +122,15 @@ In **Custom Laboratory**, **Run 6-Condition Locked Suite** compares no records, 
 
 *Shattered Archives. Half the records survived. Fixed updates can replay the 100 survivors to reach 200 updates. A single pass reads each survivor at most once.*
 
+### Follow a single convention
+
+Finish **Ancestral Memory** and open **Communication → Historical Dictionary**. Pick one symbol. Did its senders and receivers agree? What happens if you remove just that association from their records? [Trace a worked example](docs/walkthrough.md#follow-one-association).
+
 ### Culture Lab
 
-Choose **Compare branches** to test alternatives on the same trained history. Select **Founding history** in the first three studies or **Inspect trial** in the others. Culture Lab keeps results in memory, separate from the main library. Choose **Export evidence · JSON** before editing, switching studies or reloading.
+Under **Experimental · Transmission**, start with **Matched practice** to compare records with extra live exchanges. Then try **The Last Word** and erase one target. Use **History** and **Branch** to check who still understands whom. [Ten experimental comparisons and replay instructions](docs/transmission.md).
+
+Choose **Compare branches** to test alternatives on the same trained history. Use **Founding history** or **Inspect trial** for the original six studies. Culture Lab keeps results in memory, separate from the main library. Choose **Export evidence · JSON** before editing, switching studies or reloading.
 
 | Study | Change and observation |
 |---|---|
@@ -233,15 +239,15 @@ The [December 2026 releases](docs/CHANGELOG.md) introduced the isometric laborat
 
 ## Research roadmap
 
-1. **Match the practice budget.** Give fresh learners as many extra live updates as archive readers receive from records. Does the early advantage survive?
-2. **Locate the breakdown in transmission.** Sample intermediate budgets between 800 and 10,000 rounds at multiple population sizes. Track populations that coordinate internally while losing compatibility.
-3. **Test which records matter.** Compare random deletion with removing rare targets at the same retained count. Does losing the last example of a target have a disproportionate effect?
+The [experimental protocols](docs/transmission.md) now cover matched practice, targeted deletion and repeated replacement. The [population sweep](docs/implementation.md#practice-gap) samples the gap between 800 and 10,000 rounds. Open questions include whether equal feedback changes the comparison, where compatibility first breaks down and whether results survive a new seed schedule.
 
 ## Source code
 
 The [documentation index](docs/README.md) maps the [engine](src/engine/), [workers](src/worker/), [interface](src/ui/) and [3D scene](src/viz/). The application starts in [src/main.ts](src/main.ts). The [study scripts](docs/README.md#reproduce-a-study) run independently of the display.
 
 ### Verification
+
+For this checkout use `npm run verify` after installation. See [full browser checks, separate sweeps and local evidence](docs/README.md#verify-a-change).
 
 At [revision 7dc5c7e](https://github.com/daniel-madden/palimpsest/tree/7dc5c7e), **220 checks passed** across the five suites below. Browser checks used Chromium on Linux. These tests cover implementation behavior. Scientific claims still require independent trials.
 

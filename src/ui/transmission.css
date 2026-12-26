@@ -1,0 +1,84 @@
+.trans-scroll {
+  overflow: auto;
+  max-height: 24rem;
+  margin: 1rem 0;
+}
+.trans-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.trans-scroll td,
+.trans-scroll th {
+  text-align: left;
+  padding: 0.55rem;
+  border-bottom: 1px solid currentColor;
+}
+.trans-scroll caption {
+  text-align: left;
+  padding: 0.5rem;
+}
+.culture pre,
+.dictionary pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 20rem;
+  overflow: auto;
+}
+.culture summary,
+.dictionary summary {
+  cursor: pointer;
+  padding: 0.6rem 0;
+}
+.culture [aria-pressed='true'] {
+  text-decoration: underline;
+  font-weight: bold;
+}
+.culture :focus-visible,
+.dictionary :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.culture [hidden] {
+  display: none !important;
+}
+.tx-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 0.75rem;
+}
+.tx-grid div {
+  border-left: 2px solid var(--accent);
+  padding-left: 0.75rem;
+}
+.tx-grid dd {
+  margin: 0.25rem 0;
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+}
+.tx-grid dt {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+.dict-fields {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+}
+.dictionary p {
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.dictionary .ui-input {
+  width: 100%;
+  margin-top: 0.5rem;
+}
+.trans-scroll th,
+.trans-scroll td {
+  border-bottom-color: var(--border-strong);
+  padding: 0.6rem;
+}
+.trans-scroll caption {
+  color: var(--accent-hover);
+  font-weight: bold;
+}

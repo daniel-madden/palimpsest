@@ -1,6 +1,15 @@
+import './transmission.css';
+import { choices, configure, readDesign, renderTransmission } from './transmission.ts';
+import { steps } from '../engine/transmission/index.ts';
+import type { Design as Transmission } from '../engine/transmission/core.ts';
 import CultureWorker from '../worker/cultureWorker.ts?worker&inline';
 import type { CultureReply } from '../worker/cultureWorker.ts';
-import { interventionSteps, initial, type Settings, type Intervention } from '../engine/interventions.ts';
+import {
+  interventionSteps,
+  initial,
+  type Settings,
+  type Intervention,
+} from '../engine/interventions.ts';
 import { interventionProtocols, renderIntervention } from './interventions.ts';
 import { studySteps, defaults, type runStudy, type Design, type Study } from '../engine/culture.ts';
 import { html, setSafeHtml } from './safeHtml.ts';
@@ -37,21 +46,23 @@ function report(result: Result) {
       Seed ${d.seed} · ${trials.length} paired trials · ${d.rounds} founder rounds ·
       ${pct(trials.reduce((a, t) => a + t.founderAccuracy, 0) / trials.length)} within founders
     </p>
-    ${instructor
-      ? html`<p>
-            Learned choice <strong>${instructor.choice}</strong>. Net score subtracts ${points(d.cost)}
-            per example from initial compatibility. Training means are separate from the test below.
-          </p>
-          <details>
-            <summary>Teacher training</summary>
-            ${instructor.actions.map(
-              (a, i) =>
-                html`<p>
-                  ${a} · ${instructor.counts[i]} episodes · mean net ${pct(instructor.means[i]!)}
-                </p>`,
-            )}
-          </details>`
-      : ''}
+    ${
+      instructor
+        ? html`<p>
+              Learned choice <strong>${instructor.choice}</strong>. Net score subtracts ${points(d.cost)}
+              per example from initial compatibility. Training means are separate from the test below.
+            </p>
+            <details>
+              <summary>Teacher training</summary>
+              ${instructor.actions.map(
+                (a, i) =>
+                  html`<p>
+                    ${a} · ${instructor.counts[i]} episodes · mean net ${pct(instructor.means[i]!)}
+                  </p>`,
+              )}
+            </details>`
+        : ''
+    }
     <div class="table-scroll">
       <table class="data-table">
         <thead>
@@ -141,9 +152,11 @@ function checkpoint(result: Result, index: number) {
                 <td>${pct(b.before.forward)}</td>
                 <td>${pct(b.before.reverse)}</td>
                 <td>${pct(b.after.compatibility)}</td>
-                ${b.artifacts
-                  ? html`<td>${b.artifacts.map((x) => (x === null ? '–' : 'αβγδ'[x])).join(' ')}</td>`
-                  : ''}
+                ${
+                  b.artifacts
+                    ? html`<td>${b.artifacts.map((x) => (x === null ? '–' : 'αβγδ'[x])).join(' ')}</td>`
+                    : ''
+                }
               </tr>`,
           )}
         </tbody>
@@ -168,47 +181,53 @@ export function mountCulture(
           ([id, [title]]) => html`<button class="btn-secondary" data-study="${id}">${title}</button>`,
         )}
       </div>
+      <h3>Experimental · Transmission</h3>
+      <div class="cl-row">${choices()}</div>
       <form class="surface-block">
-        <h3></h3>
-        <p></p>
-        <div class="cl-fields">
-          ${(
-            [
-              ['seed', 'Base seed', 1, 4294967295],
-              ['trials', 'Paired trials', 1, 100],
-              ['rounds', 'Training rounds', 100, 4000],
-              ['interval', 'Break rounds', 1, 1000],
-              ['budget', 'Example limit', 1, 32],
-              ['cost', 'Cost per example', 0, 1],
-            ] as const
-          ).map(
-            ([key, label, min, max]) =>
-              html` <label
-                >${label}<input
-                  class="ui-input"
-                  type="number"
-                  required
-                  name="${key}"
-                  min="${min}"
-                  max="${max}"
-                  step="${key === 'cost' ? '0.001' : 1}"
-                  value="${key === 'interval' ? initial.interval : defaults[key]}"
-              /></label>`,
-          )}
+        <div id="legacy">
+          <h3></h3>
+          <p></p>
+          <div class="cl-fields">
+            ${(
+              [
+                ['seed', 'Base seed', 1, 4294967295],
+                ['trials', 'Paired trials', 1, 100],
+                ['rounds', 'Training rounds', 100, 4000],
+                ['interval', 'Break rounds', 1, 1000],
+                ['budget', 'Example limit', 1, 32],
+                ['cost', 'Cost per example', 0, 1],
+              ] as const
+            ).map(
+              ([key, label, min, max]) =>
+                html` <label
+                  >${label}<input
+                    class="ui-input"
+                    type="number"
+                    required
+                    name="${key}"
+                    min="${min}"
+                    max="${max}"
+                    step="${key === 'cost' ? '0.001' : 1}"
+                    value="${key === 'interval' ? initial.interval : defaults[key]}"
+                /></label>`,
+            )}
+          </div>
+          <label hidden
+            >Symbols<select name="symbols" class="ui-input">
+              <option value="4">4 symbols + a binary mark</option>
+              <option value="2">2 symbols + a binary mark</option>
+            </select></label
+          >
+          <fieldset hidden>
+            <legend>Edited branch · clear selected sites before exposure</legend>
+            ${[0, 1, 2, 3].map(
+              (i) => html`<label><input type="checkbox" value="${1 << i}" /> Site ${i}</label>`,
+            )}
+          </fieldset>
         </div>
-        <label hidden
-          >Symbols<select name="symbols" class="ui-input">
-            <option value="4">4 symbols + a binary mark</option>
-            <option value="2">2 symbols + a binary mark</option>
-          </select></label
-        >
-        <fieldset hidden>
-          <legend>Edited branch · clear selected sites before exposure</legend>
-          ${[0, 1, 2, 3].map(
-            (i) => html`<label><input type="checkbox" value="${1 << i}" /> Site ${i}</label>`,
-          )}
-        </fieldset>
+        <div id="protocol" hidden></div>
         <button class="btn-primary" type="submit">Compare branches</button>
+        <button id="cl-stop" hidden type="button" class="btn-secondary">Cancel</button>
       </form>
       <section aria-live="polite" id="cl-output"></section>
     </div>`,
@@ -219,33 +238,62 @@ export function mountCulture(
   let study: Study | Intervention = defaults.study;
   form.querySelector<HTMLInputElement>('input[type=checkbox]')!.checked = true;
   const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  let protocol = '';
+  const host = form.querySelector<HTMLElement>('#protocol')!;
+  const legacy = form.querySelector<HTMLElement>('#legacy')!;
+  const stop = form.querySelector<HTMLButtonElement>('#cl-stop')!;
+  stop.onclick = () => {
+    resetOutput();
+    output.textContent = 'Cancelled.';
+  };
+  const extraButtons = root.querySelectorAll<HTMLButtonElement>('[data-protocol]');
+  for (const button of extraButtons)
+    button.onclick = () => {
+      resetOutput();
+      protocol = button.dataset.protocol!;
+      legacy.hidden = true;
+      legacy.querySelectorAll('input,select').forEach((x) => x.setAttribute('disabled', ''));
+      buttons.forEach((x) => x.setAttribute('aria-pressed', 'false'));
+      extraButtons.forEach((x) => x.setAttribute('aria-pressed', String(x === button)));
+      host.hidden = false;
+      configure(host, protocol);
+    };
+  let revision = 0;
   let cancel: (() => void) | undefined;
   function resetOutput() {
+    revision++;
     cancel?.();
     cancel = undefined;
+    stop.hidden = true;
     submit.disabled = false;
     output.removeAttribute('aria-busy');
     output.replaceChildren();
   }
 
-  function compare(design: Design | Settings) {
+  function compare(design: Design | Settings | Transmission) {
     resetOutput();
+    const request = revision;
+    stop.hidden = false;
     submit.disabled = true;
     output.textContent = 'Comparing branches…';
     output.setAttribute('aria-busy', 'true');
     function finish(data: CultureReply) {
+      if (request !== revision) return;
       resetOutput();
       if (data.kind === 'error') output.textContent = data.message;
       else if (data.kind === 'intervention') renderIntervention(output, data.result, download);
+      else if (data.kind === 'transmission') renderTransmission(output, data.result, download);
       else renderStudy(data.result);
     }
 
     function runLocally() {
+      if (request !== revision) return;
       cancel?.();
       const steps = localComparison(design);
       let timer = window.setTimeout(advance, 0);
       cancel = () => window.clearTimeout(timer);
       function advance() {
+        if (request !== revision) return;
         const deadline = performance.now() + 8;
         try {
           do {
@@ -261,7 +309,7 @@ export function mountCulture(
 
     try {
       const worker = new CultureWorker();
-      const timeout = window.setTimeout(runLocally, 1200);
+      let timeout = window.setTimeout(runLocally, 1200);
       cancel = () => {
         window.clearTimeout(timeout);
         worker.onmessage = worker.onerror = worker.onmessageerror = null;
@@ -269,9 +317,11 @@ export function mountCulture(
       };
       worker.onerror = worker.onmessageerror = runLocally;
       worker.onmessage = ({ data }: MessageEvent<CultureReply | { kind: 'ready' }>) => {
+        if (request !== revision) return;
         if (data.kind !== 'ready') return finish(data);
         window.clearTimeout(timeout);
         try {
+          timeout = window.setTimeout(runLocally, 60000);
           worker.postMessage(design);
         } catch {
           runLocally();
@@ -283,6 +333,11 @@ export function mountCulture(
   }
 
   function select(id: Study | Intervention) {
+    protocol = '';
+    host.replaceChildren();
+    host.hidden = true;
+    legacy.hidden = false;
+    extraButtons.forEach((x) => x.setAttribute('aria-pressed', 'false'));
     const extra = id in interventionProtocols;
     const rounds = form.querySelector<HTMLInputElement>('[name=rounds]')!;
     rounds.min = extra ? '10' : '100';
@@ -307,9 +362,14 @@ export function mountCulture(
   }
   buttons.forEach((b) => (b.onclick = () => select(b.dataset.study as Study | Intervention)));
   select(study);
-  form.oninput = resetOutput;
+  form.oninput = () => {
+    const stale = !!output.childElementCount || submit.disabled;
+    resetOutput();
+    if (stale) output.textContent = 'Settings changed. Compare again for current results.';
+  };
   form.onsubmit = (e) => {
     e.preventDefault();
+    if (protocol) return compare(readDesign(host, protocol));
     if (study === 'channel' || study === 'ritual' || study === 'resume') {
       const settings = { ...initial, study };
       const fields = new FormData(form);
@@ -346,7 +406,8 @@ export function mountCulture(
   }
 }
 
-function* localComparison(design: Design | Settings): Generator<void, CultureReply> {
+function* localComparison(design: Design | Settings | Transmission): Generator<void, CultureReply> {
+  if ('practice' in design) return { kind: 'transmission', result: yield* steps(design) };
   if ('budget' in design) return { kind: 'study', result: yield* studySteps(design) };
   return { kind: 'intervention', result: yield* interventionSteps(design) };
 }

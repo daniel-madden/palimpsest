@@ -1,5 +1,15 @@
 # PALIMPSEST — User Guide & Experimental Reference
 
+## Follow an association
+
+Finish a run and select **Historical Dictionary** in Results or Genealogy. In Communication choose a cell with Tab and Enter. Change Target and Symbol to inspect any pair, including ties. Read the hypothetical deletion rows below. They do not alter the experiment. Export before leaving. A saved library summary cannot restore per-generation policies.
+
+For a new controlled experiment open **Culture Lab**, select a [transmission study](transmission.md), set **Advanced controls** if needed and choose **Compare branches**. This starts independent histories, separate from your current run. Use **Cancel**, then change settings and restart. No WebGL is needed for the data tables.
+
+### Troubleshooting
+
+If an old tab still asks you to enable workers, export anything important first. Rebuild with `npm run build`, restart the preview in the same checkout and reload its address. Current builds fall back automatically. A blank result after a setting change prevents stale comparisons. A dash means unavailable, and a question mark means a tied mode. When a run feels slow, try fewer paired histories. Keep the seed and all other settings unchanged.
+
 ## Getting Started
 
 **PALIMPSEST** is an interactive browser-based scientific laboratory where artificial agents learn to communicate, develop shared meanings, and encounter interaction records left behind by earlier populations.

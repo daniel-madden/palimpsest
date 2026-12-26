@@ -388,6 +388,7 @@ export interface InterventionRecord {
  * Full immutable snapshot sent from simulation engine / worker to UI.
  */
 export interface SimulationSnapshot {
+  readonly dictionary?: import('./transmission/dictionary.ts').Page[];
   readonly softwareVersion: string;
   readonly config: SimulationConfig;
   readonly globalStep: number;

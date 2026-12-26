@@ -1,0 +1,752 @@
+[
+  {
+    "config": {
+      "seed": 1988,
+      "mode": "locked_experiment",
+      "condition": "authentic_archive",
+      "agentArchitecture": "tabular_q",
+      "numStates": 4,
+      "numSymbols": 4,
+      "numSenders": 2,
+      "numReceivers": 2,
+      "generations": 3,
+      "trainingStepsPerGen": 800,
+      "evaluationStepsPerGen": 300,
+      "archiveCapacity": 200,
+      "archiveExposureSteps": 200,
+      "archiveExposureMode": "fixed_updates",
+      "archiveDeletionFraction": 0.5,
+      "learningRate": 0.2,
+      "archiveLearningRate": 0.2,
+      "explorationRate": 0.12,
+      "initialQValue": 0.5,
+      "recordRawObservations": false
+    },
+    "expectedRoundsPerAgent": 400,
+    "internal": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "incoming": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "outgoing": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "sampledFinal": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "sampledCompatibility": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    }
+  },
+  {
+    "config": {
+      "seed": 1988,
+      "mode": "locked_experiment",
+      "condition": "authentic_archive",
+      "agentArchitecture": "tabular_q",
+      "numStates": 4,
+      "numSymbols": 4,
+      "numSenders": 2,
+      "numReceivers": 2,
+      "generations": 3,
+      "trainingStepsPerGen": 1600,
+      "evaluationStepsPerGen": 300,
+      "archiveCapacity": 200,
+      "archiveExposureSteps": 200,
+      "archiveExposureMode": "fixed_updates",
+      "archiveDeletionFraction": 0.5,
+      "learningRate": 0.2,
+      "archiveLearningRate": 0.2,
+      "explorationRate": 0.12,
+      "initialQValue": 0.5,
+      "recordRawObservations": false
+    },
+    "expectedRoundsPerAgent": 800,
+    "internal": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "incoming": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "outgoing": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "sampledFinal": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "sampledCompatibility": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    }
+  },
+  {
+    "config": {
+      "seed": 1988,
+      "mode": "locked_experiment",
+      "condition": "authentic_archive",
+      "agentArchitecture": "tabular_q",
+      "numStates": 4,
+      "numSymbols": 4,
+      "numSenders": 2,
+      "numReceivers": 2,
+      "generations": 3,
+      "trainingStepsPerGen": 3200,
+      "evaluationStepsPerGen": 300,
+      "archiveCapacity": 200,
+      "archiveExposureSteps": 200,
+      "archiveExposureMode": "fixed_updates",
+      "archiveDeletionFraction": 0.5,
+      "learningRate": 0.2,
+      "archiveLearningRate": 0.2,
+      "explorationRate": 0.12,
+      "initialQValue": 0.5,
+      "recordRawObservations": false
+    },
+    "expectedRoundsPerAgent": 1600,
+    "internal": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "incoming": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "outgoing": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "sampledFinal": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "sampledCompatibility": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    }
+  },
+  {
+    "config": {
+      "seed": 1988,
+      "mode": "locked_experiment",
+      "condition": "authentic_archive",
+      "agentArchitecture": "tabular_q",
+      "numStates": 4,
+      "numSymbols": 4,
+      "numSenders": 2,
+      "numReceivers": 2,
+      "generations": 3,
+      "trainingStepsPerGen": 6400,
+      "evaluationStepsPerGen": 300,
+      "archiveCapacity": 200,
+      "archiveExposureSteps": 200,
+      "archiveExposureMode": "fixed_updates",
+      "archiveDeletionFraction": 0.5,
+      "learningRate": 0.2,
+      "archiveLearningRate": 0.2,
+      "explorationRate": 0.12,
+      "initialQValue": 0.5,
+      "recordRawObservations": false
+    },
+    "expectedRoundsPerAgent": 3200,
+    "internal": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "incoming": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "outgoing": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "sampledFinal": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "sampledCompatibility": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    }
+  },
+  {
+    "config": {
+      "seed": 1988,
+      "mode": "locked_experiment",
+      "condition": "authentic_archive",
+      "agentArchitecture": "tabular_q",
+      "numStates": 4,
+      "numSymbols": 4,
+      "numSenders": 2,
+      "numReceivers": 2,
+      "generations": 3,
+      "trainingStepsPerGen": 10000,
+      "evaluationStepsPerGen": 300,
+      "archiveCapacity": 200,
+      "archiveExposureSteps": 200,
+      "archiveExposureMode": "fixed_updates",
+      "archiveDeletionFraction": 0.5,
+      "learningRate": 0.2,
+      "archiveLearningRate": 0.2,
+      "explorationRate": 0.12,
+      "initialQValue": 0.5,
+      "recordRawObservations": false
+    },
+    "expectedRoundsPerAgent": 5000,
+    "internal": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "incoming": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "outgoing": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "sampledFinal": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "sampledCompatibility": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    }
+  },
+  {
+    "config": {
+      "seed": 1988,
+      "mode": "locked_experiment",
+      "condition": "authentic_archive",
+      "agentArchitecture": "tabular_q",
+      "numStates": 4,
+      "numSymbols": 4,
+      "numSenders": 6,
+      "numReceivers": 6,
+      "generations": 3,
+      "trainingStepsPerGen": 800,
+      "evaluationStepsPerGen": 300,
+      "archiveCapacity": 200,
+      "archiveExposureSteps": 200,
+      "archiveExposureMode": "fixed_updates",
+      "archiveDeletionFraction": 0.5,
+      "learningRate": 0.2,
+      "archiveLearningRate": 0.2,
+      "explorationRate": 0.12,
+      "initialQValue": 0.5,
+      "recordRawObservations": false
+    },
+    "expectedRoundsPerAgent": 133.33333333333334,
+    "internal": {
+      "estimate": 0.9979166666666666,
+      "n": 20,
+      "se": 0.002083333333333338
+    },
+    "incoming": {
+      "estimate": 0.884982638888889,
+      "n": 20,
+      "se": 0.026164996401816576
+    },
+    "outgoing": {
+      "estimate": 0.8830729166666664,
+      "n": 20,
+      "se": 0.02654134261117474
+    },
+    "sampledFinal": {
+      "estimate": 0.9984999999999999,
+      "n": 20,
+      "se": 0.0015000000000000015
+    },
+    "sampledCompatibility": {
+      "estimate": 0.8836666666666666,
+      "n": 20,
+      "se": 0.026487846159173583
+    }
+  },
+  {
+    "config": {
+      "seed": 1988,
+      "mode": "locked_experiment",
+      "condition": "authentic_archive",
+      "agentArchitecture": "tabular_q",
+      "numStates": 4,
+      "numSymbols": 4,
+      "numSenders": 6,
+      "numReceivers": 6,
+      "generations": 3,
+      "trainingStepsPerGen": 1600,
+      "evaluationStepsPerGen": 300,
+      "archiveCapacity": 200,
+      "archiveExposureSteps": 200,
+      "archiveExposureMode": "fixed_updates",
+      "archiveDeletionFraction": 0.5,
+      "learningRate": 0.2,
+      "archiveLearningRate": 0.2,
+      "explorationRate": 0.12,
+      "initialQValue": 0.5,
+      "recordRawObservations": false
+    },
+    "expectedRoundsPerAgent": 266.6666666666667,
+    "internal": {
+      "estimate": 0.9999999999999998,
+      "n": 20,
+      "se": 0
+    },
+    "incoming": {
+      "estimate": 0.995833333333333,
+      "n": 20,
+      "se": 0.0024370735494400053
+    },
+    "outgoing": {
+      "estimate": 0.99375,
+      "n": 20,
+      "se": 0.004559347124186792
+    },
+    "sampledFinal": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "sampledCompatibility": {
+      "estimate": 0.9953333333333333,
+      "n": 20,
+      "se": 0.002956433167860114
+    }
+  },
+  {
+    "config": {
+      "seed": 1988,
+      "mode": "locked_experiment",
+      "condition": "authentic_archive",
+      "agentArchitecture": "tabular_q",
+      "numStates": 4,
+      "numSymbols": 4,
+      "numSenders": 6,
+      "numReceivers": 6,
+      "generations": 3,
+      "trainingStepsPerGen": 3200,
+      "evaluationStepsPerGen": 300,
+      "archiveCapacity": 200,
+      "archiveExposureSteps": 200,
+      "archiveExposureMode": "fixed_updates",
+      "archiveDeletionFraction": 0.5,
+      "learningRate": 0.2,
+      "archiveLearningRate": 0.2,
+      "explorationRate": 0.12,
+      "initialQValue": 0.5,
+      "recordRawObservations": false
+    },
+    "expectedRoundsPerAgent": 533.3333333333334,
+    "internal": {
+      "estimate": 0.9999999999999998,
+      "n": 20,
+      "se": 0
+    },
+    "incoming": {
+      "estimate": 0.9999999999999998,
+      "n": 20,
+      "se": 0
+    },
+    "outgoing": {
+      "estimate": 0.9999999999999998,
+      "n": 20,
+      "se": 0
+    },
+    "sampledFinal": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "sampledCompatibility": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    }
+  },
+  {
+    "config": {
+      "seed": 1988,
+      "mode": "locked_experiment",
+      "condition": "authentic_archive",
+      "agentArchitecture": "tabular_q",
+      "numStates": 4,
+      "numSymbols": 4,
+      "numSenders": 6,
+      "numReceivers": 6,
+      "generations": 3,
+      "trainingStepsPerGen": 6400,
+      "evaluationStepsPerGen": 300,
+      "archiveCapacity": 200,
+      "archiveExposureSteps": 200,
+      "archiveExposureMode": "fixed_updates",
+      "archiveDeletionFraction": 0.5,
+      "learningRate": 0.2,
+      "archiveLearningRate": 0.2,
+      "explorationRate": 0.12,
+      "initialQValue": 0.5,
+      "recordRawObservations": false
+    },
+    "expectedRoundsPerAgent": 1066.6666666666667,
+    "internal": {
+      "estimate": 0.9999999999999998,
+      "n": 20,
+      "se": 0
+    },
+    "incoming": {
+      "estimate": 0.9999999999999998,
+      "n": 20,
+      "se": 0
+    },
+    "outgoing": {
+      "estimate": 0.9999999999999998,
+      "n": 20,
+      "se": 0
+    },
+    "sampledFinal": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "sampledCompatibility": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    }
+  },
+  {
+    "config": {
+      "seed": 1988,
+      "mode": "locked_experiment",
+      "condition": "authentic_archive",
+      "agentArchitecture": "tabular_q",
+      "numStates": 4,
+      "numSymbols": 4,
+      "numSenders": 6,
+      "numReceivers": 6,
+      "generations": 3,
+      "trainingStepsPerGen": 10000,
+      "evaluationStepsPerGen": 300,
+      "archiveCapacity": 200,
+      "archiveExposureSteps": 200,
+      "archiveExposureMode": "fixed_updates",
+      "archiveDeletionFraction": 0.5,
+      "learningRate": 0.2,
+      "archiveLearningRate": 0.2,
+      "explorationRate": 0.12,
+      "initialQValue": 0.5,
+      "recordRawObservations": false
+    },
+    "expectedRoundsPerAgent": 1666.6666666666667,
+    "internal": {
+      "estimate": 0.9999999999999998,
+      "n": 20,
+      "se": 0
+    },
+    "incoming": {
+      "estimate": 0.9999999999999998,
+      "n": 20,
+      "se": 0
+    },
+    "outgoing": {
+      "estimate": 0.9999999999999998,
+      "n": 20,
+      "se": 0
+    },
+    "sampledFinal": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "sampledCompatibility": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    }
+  },
+  {
+    "config": {
+      "seed": 1988,
+      "mode": "locked_experiment",
+      "condition": "authentic_archive",
+      "agentArchitecture": "tabular_q",
+      "numStates": 4,
+      "numSymbols": 4,
+      "numSenders": 12,
+      "numReceivers": 12,
+      "generations": 3,
+      "trainingStepsPerGen": 800,
+      "evaluationStepsPerGen": 300,
+      "archiveCapacity": 200,
+      "archiveExposureSteps": 200,
+      "archiveExposureMode": "fixed_updates",
+      "archiveDeletionFraction": 0.5,
+      "learningRate": 0.2,
+      "archiveLearningRate": 0.2,
+      "explorationRate": 0.12,
+      "initialQValue": 0.5,
+      "recordRawObservations": false
+    },
+    "expectedRoundsPerAgent": 66.66666666666667,
+    "internal": {
+      "estimate": 0.38640046296296293,
+      "n": 20,
+      "se": 0.02872414990684436
+    },
+    "incoming": {
+      "estimate": 0.29892216435185187,
+      "n": 20,
+      "se": 0.010876582958108809
+    },
+    "outgoing": {
+      "estimate": 0.29854600694444444,
+      "n": 20,
+      "se": 0.011990435977071811
+    },
+    "sampledFinal": {
+      "estimate": 0.388,
+      "n": 20,
+      "se": 0.028062586693493253
+    },
+    "sampledCompatibility": {
+      "estimate": 0.29866666666666664,
+      "n": 20,
+      "se": 0.013062406439408635
+    }
+  },
+  {
+    "config": {
+      "seed": 1988,
+      "mode": "locked_experiment",
+      "condition": "authentic_archive",
+      "agentArchitecture": "tabular_q",
+      "numStates": 4,
+      "numSymbols": 4,
+      "numSenders": 12,
+      "numReceivers": 12,
+      "generations": 3,
+      "trainingStepsPerGen": 1600,
+      "evaluationStepsPerGen": 300,
+      "archiveCapacity": 200,
+      "archiveExposureSteps": 200,
+      "archiveExposureMode": "fixed_updates",
+      "archiveDeletionFraction": 0.5,
+      "learningRate": 0.2,
+      "archiveLearningRate": 0.2,
+      "explorationRate": 0.12,
+      "initialQValue": 0.5,
+      "recordRawObservations": false
+    },
+    "expectedRoundsPerAgent": 133.33333333333334,
+    "internal": {
+      "estimate": 0.9642361111111113,
+      "n": 20,
+      "se": 0.02685222765216039
+    },
+    "incoming": {
+      "estimate": 0.8017144097222222,
+      "n": 20,
+      "se": 0.0439879517528084
+    },
+    "outgoing": {
+      "estimate": 0.7990415219907407,
+      "n": 20,
+      "se": 0.04320492619243099
+    },
+    "sampledFinal": {
+      "estimate": 0.9648333333333333,
+      "n": 20,
+      "se": 0.026117676790550735
+    },
+    "sampledCompatibility": {
+      "estimate": 0.8010833333333333,
+      "n": 20,
+      "se": 0.04362930720706463
+    }
+  },
+  {
+    "config": {
+      "seed": 1988,
+      "mode": "locked_experiment",
+      "condition": "authentic_archive",
+      "agentArchitecture": "tabular_q",
+      "numStates": 4,
+      "numSymbols": 4,
+      "numSenders": 12,
+      "numReceivers": 12,
+      "generations": 3,
+      "trainingStepsPerGen": 3200,
+      "evaluationStepsPerGen": 300,
+      "archiveCapacity": 200,
+      "archiveExposureSteps": 200,
+      "archiveExposureMode": "fixed_updates",
+      "archiveDeletionFraction": 0.5,
+      "learningRate": 0.2,
+      "archiveLearningRate": 0.2,
+      "explorationRate": 0.12,
+      "initialQValue": 0.5,
+      "recordRawObservations": false
+    },
+    "expectedRoundsPerAgent": 266.6666666666667,
+    "internal": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "incoming": {
+      "estimate": 0.9869791666666666,
+      "n": 20,
+      "se": 0.007476319523563781
+    },
+    "outgoing": {
+      "estimate": 0.9911458333333332,
+      "n": 20,
+      "se": 0.006978512014334471
+    },
+    "sampledFinal": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "sampledCompatibility": {
+      "estimate": 0.9897083333333333,
+      "n": 20,
+      "se": 0.006709368450159821
+    }
+  },
+  {
+    "config": {
+      "seed": 1988,
+      "mode": "locked_experiment",
+      "condition": "authentic_archive",
+      "agentArchitecture": "tabular_q",
+      "numStates": 4,
+      "numSymbols": 4,
+      "numSenders": 12,
+      "numReceivers": 12,
+      "generations": 3,
+      "trainingStepsPerGen": 6400,
+      "evaluationStepsPerGen": 300,
+      "archiveCapacity": 200,
+      "archiveExposureSteps": 200,
+      "archiveExposureMode": "fixed_updates",
+      "archiveDeletionFraction": 0.5,
+      "learningRate": 0.2,
+      "archiveLearningRate": 0.2,
+      "explorationRate": 0.12,
+      "initialQValue": 0.5,
+      "recordRawObservations": false
+    },
+    "expectedRoundsPerAgent": 533.3333333333334,
+    "internal": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "incoming": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "outgoing": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "sampledFinal": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "sampledCompatibility": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    }
+  },
+  {
+    "config": {
+      "seed": 1988,
+      "mode": "locked_experiment",
+      "condition": "authentic_archive",
+      "agentArchitecture": "tabular_q",
+      "numStates": 4,
+      "numSymbols": 4,
+      "numSenders": 12,
+      "numReceivers": 12,
+      "generations": 3,
+      "trainingStepsPerGen": 10000,
+      "evaluationStepsPerGen": 300,
+      "archiveCapacity": 200,
+      "archiveExposureSteps": 200,
+      "archiveExposureMode": "fixed_updates",
+      "archiveDeletionFraction": 0.5,
+      "learningRate": 0.2,
+      "archiveLearningRate": 0.2,
+      "explorationRate": 0.12,
+      "initialQValue": 0.5,
+      "recordRawObservations": false
+    },
+    "expectedRoundsPerAgent": 833.3333333333334,
+    "internal": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "incoming": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "outgoing": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "sampledFinal": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    },
+    "sampledCompatibility": {
+      "estimate": 1,
+      "n": 20,
+      "se": 0
+    }
+  }
+]

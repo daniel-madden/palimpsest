@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased · experimental
+
+- Added completed-generation dictionaries, one-association deletion probes and exact directional cross-play. Legacy generation metrics and export schema remain unchanged.
+- Added [ten opt-in comparisons](transmission.md), independent replay checks, practice sweeps and [local verification](README.md#verify-a-change). No change to the installation defaults, licensing or contribution policy.
+
 All notable changes to PALIMPSEST are documented in this file.
 
 ## [0.2.0] — 2026-12-14

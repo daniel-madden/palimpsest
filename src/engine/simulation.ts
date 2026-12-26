@@ -23,6 +23,7 @@
  * - Bit-for-bit deterministic replay verification across stepping granularities
  */
 
+import { blank, page, type Page } from './transmission/dictionary.ts';
 import {
   createDirectTransferPopulation,
   createFreshPopulation,
@@ -405,6 +406,8 @@ export class PalimpsestSimulation {
   private previousMetrics: GenerationMetrics | null = null;
 
   private globalStep = 0;
+  private readonly dictionary: Page[] = [];
+  private counts: number[][];
   private generation = 0;
   private generationStep = 0;
   private generationStartGlobalStep = 0;
@@ -441,6 +444,7 @@ export class PalimpsestSimulation {
       throw new ConfigValidationError(validation.errors);
     }
     this.config = { ...validation.sanitized };
+    this.counts = blank(this.config.numStates, this.config.numSymbols);
     this.observer = new ObservationalSubsystem(this.config.recordRawObservations);
 
     this.population = createFreshPopulation({
@@ -762,6 +766,7 @@ export class PalimpsestSimulation {
     }
 
     return {
+      dictionary: structuredClone(this.dictionary),
       softwareVersion: SOFTWARE_VERSION,
       config: { ...this.config },
       globalStep: this.globalStep,
@@ -960,6 +965,7 @@ export class PalimpsestSimulation {
       });
     }
 
+    this.counts[targetState]![transmittedSymbol]!++;
     // Record into ring buffer for end-of-generation archive
     this.currentArchiveBuffer.push({
       sourceGeneration: this.generation,
@@ -1178,6 +1184,10 @@ export class PalimpsestSimulation {
       learningCurve,
     };
 
+    this.dictionary.push(
+      page(this.population, this.counts, this.activeArchive?.records ?? [], this.currentArchiveBuffer),
+    );
+    this.counts = blank(this.config.numStates, this.config.numSymbols);
     this.observer.recordGenerationMetrics(metrics);
 
     // Save references for next generation comparisons

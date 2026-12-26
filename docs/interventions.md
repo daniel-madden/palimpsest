@@ -1,5 +1,7 @@
 # Culture Lab · communication and memory
 
+For record edits use [The Last Word](transmission.md#the-last-word), [The False Dictionary](transmission.md#the-false-dictionary) or [The Rosetta Stone](transmission.md#the-rosetta-stone). For changed actions and rewards see [The Unequal Bargain](transmission.md#the-unequal-bargain) and [Come Again?](transmission.md#come-again). The three protocols below retain their original implementation and verifier.
+
 Open **Culture Lab**, select a study and choose **Compare branches**. Use **Inspect trial** to check a single history. Changing settings clears the results. Export the JSON first.
 
 These are controlled signaling experiments with one sender and one receiver. The apparatus supplies a second signal, a shared context or a task interruption. Claims about agents spontaneously inventing channels, rituals or goals would require different experiments.

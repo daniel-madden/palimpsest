@@ -1,5 +1,16 @@
 # Reading PALIMPSEST exports
 
+## Transmission evidence
+
+Keep the chosen revision and exported file together. Neither new JSON format enters ResultsStore. No migration of existing library entries or old files is required. Existing main schema 2.0.0, culture-1 and interventions-1 files keep their own replay routes. Do not rename protocol identifiers to convert evidence.
+
+* **dictionary-1** carries software version, config, logged interventions, completed pages, cutoffs, selected generation/target/message, directional scores and the selected removal probe. Page counts index [target][symbol]. Outgoing strings encode target, symbol, guess and reward in that order. The last 80 records are retained for this probe. The available field counts the entire outgoing buffer. Page zero has no parent. Its founder comparison is self-play. An earlier partial run can be checked through its last completed page.
+* **transmission-1**, schema 1, carries the baseline revision and extension identifier, engine version, units, stream convention, design, independent trials, stage policy matrices, branch details, paired differences with exclusions and summary. Base revision identifies the development starting point, not an exact build hash. Capture local changes separately. The learner receives projected fields, while the full audit file can contain unredacted truth. Never give an audit bundle to a blinded learner.
+* See [stage and metric definitions](transmission.md#common-design). Lookup by branch label. A record index in Confluence is zero-based for A and −1−index for B. Non-applicable fields in the common design retain defaults. The raw archive and deterministic recipe reconstruct evidence even when a branch stores only counts.
+* Run `node tests/engine/replay-transmission.mjs FILE.json` for either format. It compares against the regenerated file and rejects unknown versions, invalid designs, mismatched units and changed numbers. Files must be smaller than 64 MiB. For transmission-1 also run `python3 -B tests/audit/transmission.py FILE.json` to integrate the exported policies and check paired arithmetic independently. The [dictionary browser check](../tests/e2e/dictionary.py) independently integrates every generation. Neither is a proof that learning assumptions are appropriate.
+
+## Historical main runs
+
 Use the original run JSON as the detailed record. Keep the source revision with it separately. The app records a software version but does not embed a Git commit. Check `schemaVersion` before combining files. These definitions describe schema `2.0.0`. Missing numbers appear as JSON null, empty CSV cells or dashes in the interface. Zero is a measured value.
 
 ## Reproduce a run

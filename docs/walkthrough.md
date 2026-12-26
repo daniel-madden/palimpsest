@@ -1,5 +1,22 @@
 # Can the next generation read the same symbols?
 
+## Follow one association
+
+1. Open **Custom Laboratory**, leave its defaults and set generations to four. Finish and choose **Genealogy → Historical Dictionary**.
+2. Change Columns to Targets. Activate column 1 in G1 and set the probability threshold to 0.8. Compare the production and interpretation columns. The first gives the probability of producing that symbol. The second gives the probability of guessing that target.
+3. Compare removal with random retention. Both show the same number of examples. Use **Export dictionary** to check the trace.
+
+![Target 1 and symbol 0 across four generations, with intact, removed, random and empty evidence probes](images/dictionary.png)
+
+*One run without WebGL. The selected pair accounts for 18 of the 80 outgoing examples used by this probe. Both deletion controls retain 62.*
+
+4. Open **Culture Lab → The Last Word**. Choose **Compare branches**, then history 2 and branch None. Compare the no-evidence checkpoint with its score after practice. These are new founders.
+
+![The Last Word results with paired deletion differences and a single no-evidence history selected](images/last-word.png)
+
+*Three default histories. The paired comparison estimates the cost of removing a target relative to equal-count random deletion. The lower table describes only the selected trial. [Replay both examples](transmission.md).*
+
+
 Start with one exchange in **First Contact**, then [compare generations](#compare-generations) in **Ancestral Memory**. Both experiments use base seed 1988.
 
 ## Explore the isometric view

@@ -1,3 +1,4 @@
+import { renderDictionary } from './ui/dictionary.ts';
 import { mountCulture } from './ui/culture.ts';
 import { chartTables, researchNotes } from './ui/research.ts';
 import { fields, keys } from './ui/configuration.ts';
@@ -1266,6 +1267,7 @@ function buildSuiteTableSafeHtml(suite: ExperimentSuiteResult): SafeHtml {
 function renderExperimentCommunicationSubtab(): void {
   const snap = getEffectiveSnapshotForDisplay();
   if (!snap) return;
+  renderDictionary(byId('dictionary'), snap, triggerDownload, () => navigateToView('culture'));
   renderSymbolMeaningPanel(els.commMatrixHost, snap, inspectedGeneration);
   const selectedId = currentSelection?.kind === 'agent' ? currentSelection.id : null;
   renderAgentInspectorPanel(els.commAgentHost, snap, selectedId, (id) => {
@@ -2949,6 +2951,12 @@ els.btnClearSelection.addEventListener('click', () => {
   renderInspector(true);
 });
 
+document.querySelectorAll<HTMLButtonElement>('[data-dictionary]').forEach((button) => {
+  button.onclick = () => {
+    setExperimentSubtab('communication');
+    document.getElementById('dictionary')?.querySelector('select')?.focus();
+  };
+});
 // Experiment subtabs
 document.querySelectorAll<HTMLButtonElement>('.subtab-btn').forEach((btn) => {
   btn.addEventListener('keydown', event => {
