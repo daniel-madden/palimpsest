@@ -3,7 +3,6 @@
 > [!WARNING]
 > **PALIMPSEST is experimental and still in development.** Features and results may change between versions. There are no guarantees. Verify any findings before relying on them.
 >
-> *With great results comes great responsibility to run the experiment again.*
 
 **A browser laboratory for studying how shared codes form and survive.**
 
