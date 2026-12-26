@@ -1,8 +1,8 @@
-import CultureWorker from '../worker/cultureWorker.ts?worker';
+import CultureWorker from '../worker/cultureWorker.ts?worker&inline';
 import type { CultureReply } from '../worker/cultureWorker.ts';
-import { initial, type Settings, type Intervention } from '../engine/interventions.ts';
+import { interventionSteps, initial, type Settings, type Intervention } from '../engine/interventions.ts';
 import { interventionProtocols, renderIntervention } from './interventions.ts';
-import { defaults, type runStudy, type Design, type Study } from '../engine/culture.ts';
+import { studySteps, defaults, type runStudy, type Design, type Study } from '../engine/culture.ts';
 import { html, setSafeHtml } from './safeHtml.ts';
 
 const protocols = {
@@ -219,10 +219,10 @@ export function mountCulture(
   let study: Study | Intervention = defaults.study;
   form.querySelector<HTMLInputElement>('input[type=checkbox]')!.checked = true;
   const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
-  let active: Worker | undefined;
+  let cancel: (() => void) | undefined;
   function resetOutput() {
-    active?.terminate();
-    active = undefined;
+    cancel?.();
+    cancel = undefined;
     submit.disabled = false;
     output.removeAttribute('aria-busy');
     output.replaceChildren();
@@ -233,25 +233,52 @@ export function mountCulture(
     submit.disabled = true;
     output.textContent = 'Comparing branches…';
     output.setAttribute('aria-busy', 'true');
+    function finish(data: CultureReply) {
+      resetOutput();
+      if (data.kind === 'error') output.textContent = data.message;
+      else if (data.kind === 'intervention') renderIntervention(output, data.result, download);
+      else renderStudy(data.result);
+    }
+
+    function runLocally() {
+      cancel?.();
+      const steps = localComparison(design);
+      let timer = window.setTimeout(advance, 0);
+      cancel = () => window.clearTimeout(timer);
+      function advance() {
+        const deadline = performance.now() + 8;
+        try {
+          do {
+            const step = steps.next();
+            if (step.done) return finish(step.value);
+          } while (performance.now() < deadline);
+          timer = window.setTimeout(advance, 0);
+        } catch (error) {
+          finish({ kind: 'error', message: String(error) });
+        }
+      }
+    }
+
     try {
       const worker = new CultureWorker();
-      active = worker;
-      worker.onerror = worker.onmessageerror = () => {
-        if (active !== worker) return;
-        resetOutput();
-        output.textContent = 'The study worker failed. Check your browser’s worker settings and retry.';
+      const timeout = window.setTimeout(runLocally, 1200);
+      cancel = () => {
+        window.clearTimeout(timeout);
+        worker.onmessage = worker.onerror = worker.onmessageerror = null;
+        worker.terminate();
       };
-      worker.onmessage = ({ data }: MessageEvent<CultureReply>) => {
-        if (active !== worker) return;
-        resetOutput();
-        if (data.kind === 'error') output.textContent = data.message;
-        else if (data.kind === 'intervention') renderIntervention(output, data.result, download);
-        else renderStudy(data.result);
+      worker.onerror = worker.onmessageerror = runLocally;
+      worker.onmessage = ({ data }: MessageEvent<CultureReply | { kind: 'ready' }>) => {
+        if (data.kind !== 'ready') return finish(data);
+        window.clearTimeout(timeout);
+        try {
+          worker.postMessage(design);
+        } catch {
+          runLocally();
+        }
       };
-      worker.postMessage(design);
     } catch {
-      resetOutput();
-      output.textContent = 'Culture Lab requires Web Workers. Enable them and retry.';
+      runLocally();
     }
   }
 
@@ -317,4 +344,9 @@ export function mountCulture(
     trial.onchange = inspect;
     inspect();
   }
+}
+
+function* localComparison(design: Design | Settings): Generator<void, CultureReply> {
+  if ('budget' in design) return { kind: 'study', result: yield* studySteps(design) };
+  return { kind: 'intervention', result: yield* interventionSteps(design) };
 }

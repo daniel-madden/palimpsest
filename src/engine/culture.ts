@@ -129,7 +129,7 @@ function student(records: Exchange[]) {
 
 // Learn whether to spend a full lesson budget and how to select examples.
 // Each training episode has independent founders and a new pupil.
-function teacher(d: Design) {
+function* teacher(d: Design) {
   const actions = ['No lessons', 'Random', 'Balanced'];
   const means = [0, 0, 0],
     counts = [0, 0, 0];
@@ -147,6 +147,7 @@ function teacher(d: Design) {
     counts[action] = counts[action]! + 1;
     means[action] = means[action]! + (utility - means[action]!) / counts[action]!;
     history.push({ action, score, utility, founder: snapshot(p), examples });
+    yield;
   }
   return { actions, means, counts, history, choice: actions[means.indexOf(Math.max(...means))]! };
 }
@@ -223,6 +224,15 @@ function trial(d: Design, index: number, choice?: string) {
   };
 }
 export function runStudy(d: Design) {
+  const steps = studySteps(d);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+// Yield between independent episodes so browsers without workers can share time with the UI.
+export function* studySteps(d: Design) {
   if (
     !Object.hasOwn(studies, d.study) ||
     typeof d.study !== 'string' ||
@@ -246,8 +256,12 @@ export function runStudy(d: Design) {
     d.cost > 1
   )
     throw new RangeError('Invalid study settings');
-  const instructor = d.study === 'school' ? teacher(d) : undefined;
-  const trials = Array.from({ length: d.trials }, (_, i) => trial(d, i, instructor?.choice));
+  const instructor = d.study === 'school' ? yield* teacher(d) : undefined;
+  const trials: ReturnType<typeof trial>[] = [];
+  for (let i = 0; i < d.trials; i++) {
+    trials.push(trial(d, i, instructor?.choice));
+    yield;
+  }
   const summary = studies[d.study].map((label, i) => {
     const rows = trials.map((t) => t.branches[i]!);
     const mean = (f: (b: (typeof rows)[number]) => number) =>

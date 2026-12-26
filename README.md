@@ -253,7 +253,7 @@ For wider searches, `node tests/studies/culture-sweep.mjs` covers 189 designs. W
 
 ## Practical questions
 
-**Requirements.** After installation the app runs locally. WebGL draws the 3D scene. Culture Lab requires Web Workers.
+**Requirements.** After installation the app runs locally. WebGL draws the 3D scene. Culture Lab runs locally and automatically switches to small batches if background processing is unavailable.
 
 **Storage.** The library synchronizes up to 25 summaries across tabs. Wait for saving to finish. Export the original JSON for raw observations. Recording keeps up to 50,000 rows. Check `rawObservationsTruncated` and `rawObservationsDropped`. Reopened summaries omit raw rows.
 

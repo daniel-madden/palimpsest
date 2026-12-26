@@ -16,3 +16,5 @@ self.onmessage = ({ data }: MessageEvent<Design | Settings>) => {
     self.postMessage({ kind: 'error', message: String(error) } satisfies CultureReply);
   }
 };
+
+self.postMessage({ kind: 'ready' });

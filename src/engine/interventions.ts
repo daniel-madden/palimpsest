@@ -168,6 +168,15 @@ function history(d: Settings, i: number) {
   return { seed, training, policies, baseline: same, branches };
 }
 export function intervene(d: Settings) {
+  const steps = interventionSteps(d);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+// Yield between independent episodes so browsers without workers can share time with the UI.
+export function* interventionSteps(d: Settings) {
   for (const [x, min, max] of [
     [d.seed, 1, 4294967295],
     [d.trials, 1, 100],
@@ -177,7 +186,11 @@ export function intervene(d: Settings) {
     if (!Number.isInteger(x) || x < min || x > max) throw new RangeError('Invalid experiment setting');
   if (typeof d.study !== 'string' || !Object.hasOwn(arms, d.study) || ![2, 4].includes(d.symbols))
     throw new RangeError('Invalid protocol');
-  const trials = range(d.trials).map((i) => history(d, i));
+  const trials: ReturnType<typeof history>[] = [];
+  for (let i = 0; i < d.trials; i++) {
+    trials.push(history(d, i));
+    yield;
+  }
   const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
   const summary = arms[d.study].map((label, i) => {
     const rows = trials.map((t) => t.branches[i]!);
