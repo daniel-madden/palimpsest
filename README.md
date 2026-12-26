@@ -1,8 +1,7 @@
 # PALIMPSEST
 
 > [!WARNING]
-> **PALIMPSEST is experimental and still in development.** Features and results may change between versions. There are no guarantees. Verify any findings before relying on them.
->
+> **Experimental research software.** PALIMPSEST is under active development; interfaces, simulation behavior, and reported results are subject to change between releases. This software is provided as-is, without warranty of any kind. Independently verify all outputs before citing or relying upon them.
 
 **A browser laboratory for studying how shared codes form and survive.**
 
