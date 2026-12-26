@@ -72,3 +72,7 @@ The [Python audit](../tests/audit_interventions.py) rebuilds tables from recorde
 The [sweep](../tests/studies/interventions-sweep.mjs) uses three base seeds, four initial budgets, two channel widths, the cue study and four interruption lengths. Its 84 designs include 1,680 trial runs with reused seeds. The audit flag checks each design independently. Results go to test-results/interventions/sweep.json.
 
 With the [production preview](README.md#browser-tests) running, execute `python3 -B tests/e2e/interventions.py`. Four real downloads are checked against displayed cells and replayed. The browser test changes five fields one at a time in each file and requires the arithmetic checker to reject them.
+
+---
+
+[Project policy](../.github/CONTRIBUTING.md) · Forks are welcome. The main repository is closed to outside contributions.

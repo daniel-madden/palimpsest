@@ -8,13 +8,23 @@ In [one trial](#one-trial-two-perfect-codes), two generations each scored **100%
 
 PALIMPSEST lets you replace the entire population and repeat the experiment. **Can a record of earlier exchanges bring the old code back?**
 
-[Start here](#start-here) · [Visual tour](docs/walkthrough.md) · [Run the app](#try-it-yourself) · [Findings](#what-have-we-learned) · [Methods](docs/methodology.md) · [Verify](#verification) · [Develop](#development-and-contribution)
+[Start here](#start-here) · [Visual tour](docs/walkthrough.md) · [Run the app](#try-it-yourself) · [Findings](#what-have-we-learned) · [Methods](docs/methodology.md) · [Verify](#verification) · [Source code](#source-code)
 
 ![Isometric board with eight colored targets on the left, seven gold senders, seven teal receivers and a rack of archived exchanges at the back](docs/images/isometric-lab.png)
 
 *Custom Laboratory, generation 1. A sender saw S6 and sent ζ. Its partner guessed S0. The rack holds 240 exchanges from the previous generation.*
 
-Daniel Madden’s independent artificial life project runs locally in a browser. It’s free under the [Apache License 2.0](LICENSE).
+PALIMPSEST runs locally in a browser. It’s free under the [Apache License 2.0](LICENSE).
+
+> **A note from Daniel Madden**
+>
+> PALIMPSEST is my independent research project in artificial life. I share my experiments here so you can run them, check the results and explore your own questions.
+>
+> **I’m not accepting outside contributions to this repository at this time.** Feel free to [fork PALIMPSEST](https://github.com/daniel-madden/palimpsest/fork) and develop your own version. Please keep changes in your fork. See the [project policy](.github/CONTRIBUTING.md).
+>
+> **PALIMPSEST is not for sale.** If my plans change, I’ll announce it here.
+>
+> Until then, stay tuned and enjoy the experiments.
 
 ## Start here
 
@@ -29,7 +39,7 @@ Daniel Madden’s independent artificial life project runs locally in a browser.
 | Review the findings | [Results](#what-have-we-learned) · [Limits](#what-this-project-cannot-establish) |
 | Reproduce a result | [Repeat the comparison](#reproduce-the-experiment) · [Check the arithmetic](#check-the-evidence-independently) |
 | Examine the source | [Architecture map](docs/README.md#find-the-code) · [Engine](src/engine/) · [Tests](#verification) |
-| Contribute | [Development and contribution](#development-and-contribution) · [Open questions](#research-roadmap) |
+| Follow the research | [Open questions](#research-roadmap) · [Release history](docs/CHANGELOG.md) |
 
 ## What is PALIMPSEST?
 
@@ -222,7 +232,7 @@ The [December 2026 releases](docs/CHANGELOG.md) introduced the isometric laborat
 2. **Locate the breakdown in transmission.** Sample intermediate budgets between 800 and 10,000 rounds at multiple population sizes. Track populations that coordinate internally while losing compatibility.
 3. **Test which records matter.** Compare random deletion with removing rare targets at the same retained count. Does losing the last example of a target have a disproportionate effect?
 
-## Development and contribution
+## Source code
 
 The [documentation index](docs/README.md) maps the [engine](src/engine/), [workers](src/worker/), [interface](src/ui/) and [3D scene](src/viz/). The application starts in [src/main.ts](src/main.ts). The [study scripts](docs/README.md#reproduce-a-study) run independently of the display.
 
@@ -245,10 +255,6 @@ Run `npm run lint`, `npm run typecheck` and `npm run build` from the repository 
 
 For wider searches, `node tests/studies/culture-sweep.mjs` covers 189 designs. With Python 3.10+, `node tests/studies/interventions-sweep.mjs --audit` checks 84 designs independently. Some histories are shared across designs.
 
-### How to contribute
-
-[Report an issue](https://github.com/daniel-madden/palimpsest/issues) with the revision, seed, settings, expected result and observation. Counterexamples and classroom exercises are welcome. Include reproduction steps and tests with code changes.
-
 [Back to top](#palimpsest)
 
 ## Practical questions
@@ -259,7 +265,7 @@ For wider searches, `node tests/studies/culture-sweep.mjs` covers 189 designs. W
 
 ## About the author
 
-Daniel Madden created PALIMPSEST as an independent project. His [field note, *Learning from strangers*](docs/learning-from-strangers.md), explains why he tested whether the source of a record matters as much as its contents. See the [project history](https://github.com/daniel-madden/palimpsest/commits/main/) for individual contributions.
+Daniel Madden created PALIMPSEST as an independent project. His [field note, *Learning from strangers*](docs/learning-from-strangers.md), explains why he tested whether the source of a record matters as much as its contents. See the [project history](https://github.com/daniel-madden/palimpsest/commits/main/) for a record of changes.
 
 ## References and acknowledgments
 

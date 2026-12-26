@@ -89,3 +89,7 @@ PALIMPSEST grew out of two conceptual essays—*What If Neuralese Has Ancestors?
 3. How can human observers independently verify what artificial agents are communicating without trusting the agents' own reports?
 
 Rather than leaving those questions purely theoretical, PALIMPSEST turns them into a small, inspectable, reproducible laboratory. The name comes from the historical practice of scraping or washing a manuscript so the parchment can be reused while faint traces of the original writing remain underneath—much like wiping an agent's learned memory clean while leaving behind logs of its past interactions.
+
+---
+
+[Project policy](../.github/CONTRIBUTING.md) · Forks are welcome. The main repository is closed to outside contributions.

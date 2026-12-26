@@ -50,3 +50,7 @@ npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
 ```
 
 In a second terminal run `python3 tests/e2e/custom_scenarios.py`. It exits nonzero while any of the three issues reproduce. Both scripts write evidence under `test-results/scenarios/`. The CSV contains trial fractions. The profile JSON includes configuration overrides and aggregate column names.
+
+---
+
+[Project policy](../../.github/CONTRIBUTING.md) · Forks are welcome. The main repository is closed to outside contributions.

@@ -73,3 +73,7 @@ Replace FILE.json with the downloaded file. The [Python verifier](../tests/audit
 The [sweep](../tests/studies/culture-sweep.mjs) writes summaries under test-results/culture. It covers three seed groups, 100/800/4000 training rounds, four example limits and four teaching costs where applicable. The 189 designs reuse paired seeds.
 
 With the [production preview and Playwright](README.md#browser-tests) running, execute `python3 tests/e2e/culture.py`. It checks displayed values against downloads, runs both verifiers and requires rejection of six altered files per study. The alterations affect a mean, policy, sample spread, descendant result, practice target and base seed.
+
+---
+
+[Project policy](../.github/CONTRIBUTING.md) · Forks are welcome. The main repository is closed to outside contributions.

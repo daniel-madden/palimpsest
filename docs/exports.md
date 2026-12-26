@@ -42,3 +42,7 @@ Each row compares `condition` minus `reference_condition` for one metric. Post-f
 - `ci95_low` and `ci95_high` are percentile bounds from 2,000 deterministic bootstrap resamples, preserving matched pairs where applicable. New runs return null bounds for fewer than two usable units. Older exports may show coincident endpoints for one trial. Treat those bounds as unavailable. Very small samples give unstable intervals. A range spanning zero leaves the direction uncertain.
 
 CSV preserves underlying numerical values. It omits the full event history, final tables and some protocol metadata. Keep JSON alongside CSV.
+
+---
+
+[Project policy](../.github/CONTRIBUTING.md) · Forks are welcome. The main repository is closed to outside contributions.

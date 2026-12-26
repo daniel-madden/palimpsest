@@ -117,3 +117,7 @@ Verified export downloads are retained in `downloads/`.
 ## 6. Outstanding Failures
 
 **None.** All 75 Vitest tests, 12 browser self-tests, and 44 Playwright E2E tests passed with 0 console errors, 0 uncaught page errors, and 0 `npm audit` vulnerabilities.
+
+---
+
+[Project policy](../../../.github/CONTRIBUTING.md) · Forks are welcome. The main repository is closed to outside contributions.

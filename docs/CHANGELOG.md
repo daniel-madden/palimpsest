@@ -30,3 +30,7 @@ All notable changes to PALIMPSEST are documented in this file.
 ## [0.1.0] — 2026-12-13
 
 - Initial release of PALIMPSEST deterministic signaling laboratory, Three.js isometric viewport, inline Web Worker with automatic main-thread fallback, guided experiments, 12-check browser self-tests, and adversarial audit fixes (`ADV-01..ADV-15`).
+
+---
+
+[Project policy](../.github/CONTRIBUTING.md) · Forks are welcome. The main repository is closed to outside contributions.

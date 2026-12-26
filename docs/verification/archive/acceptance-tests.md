@@ -43,3 +43,7 @@
 | 7–9 | Run fixed-policy positive control & compare against 25% chance baseline | Fixed-policy control achieves 100% normal accuracy and explicitly labels itself as predefined control (not learning) | Missing as dedicated demonstration | **PASS** — **Known Working Communication** achieved `100.0%` normal accuracy vs. `25.0%` chance and clearly warned that it does not demonstrate emergent learning. |
 | 10–11 | Run communication ablation (Radio Silence) without retraining | Frozen evaluation with randomized symbols drops accuracy near chance baseline | Present in numbers only | **PASS** — Radio Silence displayed side-by-side **Normal channel vs. Ablated (random symbol) vs. Theoretical chance** bars and causal ablation delta using frozen evaluation policies. |
 | 12–13 | Export evidence & inspect documented scientific limitations | Valid JSON/CSV downloads; honest limitations in Inspector, Help, and `HELP.md` | Verified | **PASS** — Exported files validated programmatically; limitations explicitly state PALIMPSEST models simplified tabular agents and does not demonstrate consciousness or LLM informational inheritance. |
+
+---
+
+[Project policy](../../../.github/CONTRIBUTING.md) · Forks are welcome. The main repository is closed to outside contributions.

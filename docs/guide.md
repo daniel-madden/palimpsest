@@ -91,3 +91,7 @@ Open **Results → Reproduce this run** to see the applied configuration, execut
 - **WebGL unavailable:** The 3D viewport displays a fallback notice while the Web Worker simulation, Activity Feed, charts, matrices, genealogy, and exports remain fully operational.
 - **Experiment not converging:** Non-convergence is a valid scientific outcome under some seeds or short budgets; try increasing training steps or running a multi-trial suite.
 - **Resetting the workspace:** Use **Settings → Reset panel widths & layout** or **Clear saved results library**.
+
+---
+
+[Project policy](../.github/CONTRIBUTING.md) · Forks are welcome. The main repository is closed to outside contributions.

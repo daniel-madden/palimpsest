@@ -129,3 +129,7 @@ Before modifying code, a clean Chromium Playwright audit was executed against th
 - **Browser `localStorage` quota:** The Results Library persists up to 25 completed run summaries (configuration, generation metrics, genealogy, suite aggregates) in `localStorage` while omitting full per-step raw observation arrays to prevent storage quota overflow. Users requiring permanent archival raw step traces should export the JSON bundle directly after execution.
 - **Software WebGL fallback:** In environments without hardware GPU acceleration, SwiftShader or the WebGL fallback notice activates cleanly; Three.js chunk size (~647 kB minified, 169 kB gzipped) reflects standard Three.js core bundling with zero additional runtime dependencies.
 - **No P0 or P1 defects remain open.**
+
+---
+
+[Project policy](../../../.github/CONTRIBUTING.md) · Forks are welcome. The main repository is closed to outside contributions.

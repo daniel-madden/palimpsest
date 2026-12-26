@@ -82,3 +82,7 @@ FAIL csv_identity ('palimpsest_locked_experiment_s17_authentic_archive.csv', 24,
 FAIL responsiveness submit blocked for 299 ms (audit budget 200 ms)
 PASS narrow
 ```
+
+---
+
+[Project policy](../../.github/CONTRIBUTING.md) · Forks are welcome. The main repository is closed to outside contributions.

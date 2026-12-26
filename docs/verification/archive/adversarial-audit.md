@@ -102,3 +102,7 @@ An adversarial review should not pretend a codebase is flawless. Remaining struc
 | Unit, Integration & Adversarial Suite (Vitest) | `npm test` | **46 / 46 PASS** (9 files, incl. 17 adversarial tests) |
 | Production Build | `npm run build` | **PASS** (0 errors) |
 | Automated Browser E2E Regression Suite | `npm run test:e2e` | **38 / 38 PASS** (0 console errors, 0 page errors) |
+
+---
+
+[Project policy](../../../.github/CONTRIBUTING.md) · Forks are welcome. The main repository is closed to outside contributions.

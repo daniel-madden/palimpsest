@@ -2,6 +2,8 @@
 
 [Project home](../README.md) · [Changelog](CHANGELOG.md)
 
+Daniel Madden maintains PALIMPSEST independently for experimental research. The main repository is closed to outside contributions, and the project is not for sale. You’re welcome to [fork the repository](https://github.com/daniel-madden/palimpsest/fork) for your own work. See the [project policy](../.github/CONTRIBUTING.md).
+
 ## Run a study
 
 | Guide | What you’ll find |

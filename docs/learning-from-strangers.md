@@ -33,3 +33,7 @@ That leaves an important question. How much practice does a population need to s
 This is a deliberately narrow model. The agents already have a channel, a shared goal and a fixed set of symbols. The experiment asks how one particular code survives when its users disappear.
 
 [Try the comparison step by step](walkthrough.md#try-an-unrelated-archive) · [Review the tests and limitations](verification/scenario-sweep.md) · [Explore PALIMPSEST](../README.md)
+
+---
+
+[Project policy](../.github/CONTRIBUTING.md) · Forks are welcome. The main repository is closed to outside contributions.

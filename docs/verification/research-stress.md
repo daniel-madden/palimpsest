@@ -54,3 +54,7 @@ python3 -B tests/e2e/review_stress.py
 ```
 
 Run each command separately. The engine and browser probes exit nonzero if a regression check fails. Evidence goes under test-results/review. The pressure script writes one CSV of training outcomes and one CSV of six-generation histories. Empty code cells indicate unresolved mappings. The browser test uses fresh isolated contexts. Storage quotas vary across browsers.
+
+---
+
+[Project policy](../../.github/CONTRIBUTING.md) · Forks are welcome. The main repository is closed to outside contributions.

@@ -23,3 +23,7 @@ This review started from source revision `2600170`. The older [functional audit]
 ## Remaining limits
 
 The app records neither a source commit nor per-choice visit counts. A replay verifies two fresh runs and cannot reconstruct arbitrary sandbox interventions. Saved summaries omit raw observations. The instrumented checks do not establish that a scientific hypothesis is true.
+
+---
+
+[Project policy](../../.github/CONTRIBUTING.md) · Forks are welcome. The main repository is closed to outside contributions.

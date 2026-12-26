@@ -75,3 +75,7 @@ Choose **Culture Lab → The Museum** and select **Compare branches**. Inspect a
 ![Culture Lab showing the Museum controls and compatibility scores for each branch](images/culture-lab.png)
 
 Choose **Export evidence** before changing studies or reloading. Follow the [audit guide](culture-lab.md) to replay each recorded action and independently check the math.
+
+---
+
+[Project policy](../.github/CONTRIBUTING.md) · Forks are welcome. The main repository is closed to outside contributions.
